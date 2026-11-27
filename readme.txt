@@ -2,9 +2,9 @@
 Contributors: alextechgamer
 Tags: product options, product customizer, product designer, product personalization, extra product options
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 7.0
@@ -238,6 +238,11 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 
 == Changelog ==
 
+= 1.4.1 =
+* Tested up to WordPress 7.2.
+* Fix: no PHP 8.5 deprecation notice when a customer's design preview is saved (imagedestroy() is deprecated in PHP 8.5).
+* Plugin Check: documented the one direct touch() call that refreshes a kept design file's date.
+
 = 1.4.0 =
 * New: design the back too. Each side has its own product photo, print area and side buttons on the product page; the cart, emails and order show a preview of each side.
 * New: print-ready PNG per side on the order screen (the print area only, transparent background, 1500 px on the long edge; filter `sclt_canvas_print_px`).
@@ -329,6 +334,9 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 * First public release: 15 field types, flat/percent/quantity/per-character/lookup pricing, multi-rule conditional logic, per-choice option stock, reusable option groups, live price preview.
 
 == Upgrade Notice ==
+
+= 1.4.1 =
+Tested with WordPress 7.2 and PHP 8.5. Small compatibility fix, no settings change.
 
 = 1.4.0 =
 Back side, print-ready PNG per side, outline, clip-art, undo, safe margin, saved designs, templates and a proof email for the free designer. Existing designs and orders keep working.

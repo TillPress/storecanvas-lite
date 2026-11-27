@@ -3,13 +3,13 @@
  * Plugin Name:       StoreCanvas Lite – Product Options, Product Designer & Personalization for WooCommerce
  * Plugin URI:        https://tillpress.com/storecanvas/
  * Description:       Free WooCommerce product options and a customer design canvas: 15 field types, conditional logic, per-choice/lookup, percent, quantity and per-character pricing, per-choice option stock, and a product designer with front and back sides, clip-art, saved designs and print-ready PNGs.
- * Version:           1.4.0
+ * Version:           1.4.1
  * Author:            Tillpress
  * Author URI:        https://tillpress.com
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * WC requires at least: 7.0
- * WC tested up to:  11.2
+ * WC tested up to:  11.3
  * Requires Plugins:  woocommerce
  * Text Domain:       storecanvas-lite
  * Domain Path:       /languages
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SCLT_VERSION', '1.4.0' );
+define( 'SCLT_VERSION', '1.4.1' );
 define( 'SCLT_BRAND_NAME', 'StoreCanvas Lite' );
 define( 'SCLT_PLUGIN_FILE', __FILE__ );
 define( 'SCLT_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );

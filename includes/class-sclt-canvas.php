@@ -946,7 +946,7 @@ class SCLT_Canvas {
 			imagealphablending( $im, false );
 			imagesavealpha( $im, true );
 			$ok = imagepng( $im, $path, 6 );
-			imagedestroy( $im );
+			unset( $im ); // Frees the image on every PHP version; imagedestroy() is deprecated since PHP 8.5.
 			if ( ! $ok ) {
 				return '';
 			}
@@ -1025,7 +1025,7 @@ class SCLT_Canvas {
 			}
 			$dest = $dir . '/' . $name;
 			if ( is_file( $dest ) ) {
-				touch( $dest );
+				touch( $dest ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_touch -- refresh the date of a file in the plugin's own uploads folder.
 				continue;
 			}
 			$src = self::locate( $name );
