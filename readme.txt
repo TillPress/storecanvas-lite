@@ -174,6 +174,9 @@ Add a **Short text** field, set Price to **Per character (text)** and enter the 
 = How do I make a field appear only after another choice? =
 Click **Add condition** on that field, pick the other field, a test (is, is not, contains, more than and so on) and a value. Add more rules and choose **all** for AND or **any** for OR. For a checkbox, use `1` (ticked). Hidden fields are never required or charged.
 
+= Can I track stock per product option without creating variations? =
+Yes. Give each choice its own stock count with `@` (see the next answer). A sold-out choice is disabled on the product page, and stock is counted across the whole cart, so one product can have a dozen finishes with their own stock instead of dozens of variations. Keep variations when each combination needs its own SKU, weight or image.
+
 = How do I set stock for a choice? =
 Add `@` and the quantity after the choice: `Black@12`, or with a price `Black=2@12`. A choice at `@0` shows as sold out. Without `@` a choice is unlimited.
 
