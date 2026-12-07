@@ -4,7 +4,7 @@ Tags: product options, product customizer, product designer, product personaliza
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 7.0
@@ -241,6 +241,11 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 
 == Changelog ==
 
+
+= 1.4.2 =
+* Fix: with a quantity discount, the cart line now shows the same unit price the total is built from. A 10% discount on $35.25 used to leave $31.725 a unit, so the line showed $31.72 or $31.73 depending on the cart while the total used $31.725. Discounted unit prices are now rounded to your store's price decimals.
+* Demo: the demo mug now comes with a "5 or more: 10% off each" quantity discount, and its Black glaze has 100 in option stock instead of 5, so trying the discount (or placing a few test orders) no longer runs the glaze out and blocks adding 5 to the cart. Existing demo data is unchanged; remove and re-create it on the help page to get the new demo.
+
 = 1.4.1 =
 * Tested up to WordPress 7.2.
 * Fix: no PHP 8.5 deprecation notice when a customer's design preview is saved (imagedestroy() is deprecated in PHP 8.5).
@@ -337,6 +342,9 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 * First public release: 15 field types, flat/percent/quantity/per-character/lookup pricing, multi-rule conditional logic, per-choice option stock, reusable option groups, live price preview.
 
 == Upgrade Notice ==
+
+= 1.4.2 =
+Quantity-discounted cart prices now round to your store's decimals so the unit price matches the line total. No settings change.
 
 = 1.4.1 =
 Tested with WordPress 7.2 and PHP 8.5. Small compatibility fix, no settings change.

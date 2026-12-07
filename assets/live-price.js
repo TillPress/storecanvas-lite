@@ -173,6 +173,11 @@
 		var tier = tierFor(c.tiers, qty);
 		var undiscounted = unit;
 		unit = discountedUnit(unit, tier);
+		// Mirrors SCLT_Qty_Tiers::round_unit(): a discounted unit is rounded to the store decimals.
+		if (tier) {
+			var dp = Math.pow(10, c.decimals != null ? c.decimals : 2);
+			unit = Math.round(unit * dp + 1e-9) / dp;
+		}
 		return {
 			base: base,
 			extra: unitExtra,

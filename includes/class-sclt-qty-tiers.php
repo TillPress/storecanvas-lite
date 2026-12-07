@@ -117,6 +117,31 @@ class SCLT_Qty_Tiers {
 	}
 
 	/**
+	 * Round a discounted unit price to the store's price decimals (pure apart from the store setting).
+	 *
+	 * A 10% tier on $35.25 gives $31.725. Left unrounded, the cart line shows $31.72 or $31.73
+	 * depending on the cart (classic rounds half up, the block cart shows the line total divided by
+	 * the quantity), while the line total is 5 x $31.725 = $158.63, so the shown unit price times the
+	 * quantity did not match the line. Rounding the unit keeps unit, line, order and invoice in step.
+	 * Prices without a tier are left exactly as they were.
+	 *
+	 * @param float      $unit     Discounted unit price.
+	 * @param array|null $tier     Tier or null.
+	 * @param int|null   $decimals Price decimals (null = the store setting).
+	 * @return float
+	 */
+	public static function round_unit( $unit, $tier, $decimals = null ) {
+		$unit = (float) $unit;
+		if ( ! is_array( $tier ) ) {
+			return $unit;
+		}
+		if ( null === $decimals ) {
+			$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) wc_get_price_decimals() : 2;
+		}
+		return round( $unit, max( 0, (int) $decimals ) );
+	}
+
+	/**
 	 * Total quantity per product ID across cart lines (pure). Variations count toward their parent.
 	 *
 	 * @param array $cart_items Cart items.
@@ -248,7 +273,7 @@ class SCLT_Qty_Tiers {
 		$unit  = SCLT_Cart_Order::line_price_from_base( (float) $fresh, $extra );
 		$tier  = self::tier_for( $tiers, $qty );
 		// Always written (even with no tier) so a quantity that drops below a tier is repriced up again.
-		$item['data']->set_price( self::discounted_unit( $unit, $tier ) );
+		$item['data']->set_price( self::round_unit( self::discounted_unit( $unit, $tier ), $tier ) );
 		if ( $tier ) {
 			$item[ self::CART_KEY ] = $tier;
 		}

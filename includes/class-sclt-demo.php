@@ -87,7 +87,7 @@ class SCLT_Demo {
 					array(
 						'value'     => 'black',
 						'label'     => 'Black',
-						'stock_qty' => 5,
+						'stock_qty' => 100,
 					),
 					array(
 						'value'     => 'white',
@@ -121,6 +121,21 @@ class SCLT_Demo {
 					'field' => 'demo_gift',
 					'value' => '1',
 				),
+			),
+		);
+	}
+
+	/**
+	 * Demo quantity discount: 10% off each from 5. Pure.
+	 *
+	 * @return array[]
+	 */
+	public static function qty_tiers() {
+		return array(
+			array(
+				'min'    => 5,
+				'type'   => 'percent',
+				'amount' => 10,
 			),
 		);
 	}
@@ -189,6 +204,9 @@ class SCLT_Demo {
 			return new WP_Error( 'sclt_demo_product', 'Could not create the demo product.' );
 		}
 		update_post_meta( $product_id, SCLT_Plugin::META_OPTIONS, array( 'fields' => self::clean( self::product_fields() ) ) );
+		if ( class_exists( 'SCLT_Qty_Tiers' ) ) {
+			update_post_meta( $product_id, SCLT_Qty_Tiers::META, SCLT_Qty_Tiers::sanitize_tiers( self::qty_tiers() ) );
+		}
 
 		$group_id = wp_insert_post(
 			array(
@@ -281,7 +299,7 @@ class SCLT_Demo {
 	 * No extra demo output.
 	 */
 	public static function render_extra() {
-		echo '<p class="description">' . esc_html__( 'Try it: pick 15 oz (+$4), type an engraving, tick Gift wrap to reveal the gift note, choose Rush (+$6), then add to cart. The cart, checkout, emails, and order screen show every choice.', 'storecanvas-lite' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Try it: pick 15 oz (+$4), type an engraving, tick Gift wrap to reveal the gift note, choose Rush (+$6), set the quantity to 5 or more for 10% off each, then add to cart. The cart, checkout, emails, and order screen show every choice and the quantity discount.', 'storecanvas-lite' ) . '</p>';
 	}
 
 	/**
