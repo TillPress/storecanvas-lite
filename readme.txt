@@ -4,7 +4,7 @@ Tags: product options, product customizer, product designer, product personaliza
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 7.0
@@ -220,7 +220,7 @@ Yes. Set a **Design fee** in the canvas settings. It is added once per cart line
 PNG or JPEG, up to 5 MB and 8000 × 8000 pixels by default (also capped by your server's upload limit). Developers can change the size with the `sclt_canvas_max_upload_bytes` filter.
 
 = Does the plugin advertise anything? =
-Only on its own Help & demo page: one box describing the paid StoreCanvas plugin with an optional 20% discount code. It can be hidden for good with "Hide this offer". There are no dashboard-wide notices, no tracking, and no referral IDs.
+Only on its own Help & demo page: one box describing the paid StoreCanvas plugin with an optional 20% discount code. It can be hidden for good with "Hide this offer". There is no tracking and there are no referral IDs. The only other notice is a one-time request for a WordPress.org review, shown to administrators after real use (7 days and one order that used Lite, or 14 days with a product set up) on the Dashboard, Plugins, Orders, Products and help screens. "Maybe later" hides it for 30 days, once, and "Dismiss" hides it for good.
 
 = What if I also install StoreCanvas (the paid plugin)? =
 Lite steps aside automatically so you do not get duplicate option fields or double charges. You can then deactivate Lite.
@@ -242,6 +242,10 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 == Changelog ==
 
 
+
+= 1.4.3 =
+* Change: the one-time request for a WordPress.org review now appears sooner: 7 days after install once one real order has used StoreCanvas Lite options or a design, or 14 days after install once a real product has options or the design canvas switched on. Demo products and test orders on them are not counted. It shows the same buttons to everyone (Leave a review, Get help, Maybe later once, Dismiss for good) and sends nothing anywhere.
+* New: a "Leave a review" link under StoreCanvas Lite on the Plugins screen, and one line in the admin footer of StoreCanvas Lite's help page.
 = 1.4.2 =
 * Fix: with a quantity discount, the cart line now shows the same unit price the total is built from. A 10% discount on $35.25 used to leave $31.725 a unit, so the line showed $31.72 or $31.73 depending on the cart while the total used $31.725. Discounted unit prices are now rounded to your store's price decimals.
 * Demo: the demo mug now comes with a "5 or more: 10% off each" quantity discount, and its Black glaze has 100 in option stock instead of 5, so trying the discount (or placing a few test orders) no longer runs the glaze out and blocks adding 5 to the cart. Existing demo data is unchanged; remove and re-create it on the help page to get the new demo.
@@ -342,6 +346,9 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 * First public release: 15 field types, flat/percent/quantity/per-character/lookup pricing, multi-rule conditional logic, per-choice option stock, reusable option groups, live price preview.
 
 == Upgrade Notice ==
+
+= 1.4.3 =
+The optional WordPress.org review request now appears after a week of real use instead of after five orders. No settings change.
 
 = 1.4.2 =
 Quantity-discounted cart prices now round to your store's decimals so the unit price matches the line total. No settings change.

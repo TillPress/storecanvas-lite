@@ -46,6 +46,7 @@ if ( is_array( $sclt_demo ) ) {
 	}
 }
 delete_option( 'sclt_demo_ids' );
+delete_transient( 'sclt_review_nudge_setup' );
 foreach ( array( 'sclt_installed_at', 'sclt_review_nudge_dismissed', 'sclt_review_nudge_snoozed_until', 'sclt_review_nudge_orders' ) as $sclt_nudge_opt ) {
 	delete_option( $sclt_nudge_opt );
 }
