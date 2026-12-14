@@ -89,6 +89,8 @@
 		var history = [];
 		var hpos = -1;
 		var commitTimer = 0;
+		var savedSource = null;
+		var fileAccess = {};
 
 		canvas.width = W;
 		canvas.height = H;
@@ -270,6 +272,11 @@
 			var sd = sides[side];
 			c.clearRect(0, 0, W, H);
 			if (withBg && sd.bg) {
+				if (exporting) {
+					// The preview is sent as JPEG: a transparent product photo must not turn black.
+					c.fillStyle = '#ffffff';
+					c.fillRect(0, 0, W, H);
+				}
 				c.drawImage(sd.bg, 0, 0, W, H);
 			} else {
 				c.fillStyle = exporting ? '#ffffff' : '#f3f3f3';
@@ -357,7 +364,9 @@
 					c.setTransform(1, 0, 0, 1, 0, 0);
 					c.scale(EXPORT_W / W, EXPORT_W / W);
 					paint(c, true, withBg);
-					return out.toDataURL('image/png');
+					// JPEG keeps the add-to-cart request small: a photo preview as PNG is several
+					// times larger, and two sides could pass the server's post_max_size.
+					return out.toDataURL('image/jpeg', 0.88);
 				};
 				try {
 					return render(!sd.tainted);
@@ -769,6 +778,9 @@
 					if (!res || !res.success || !res.data || !res.data.file) {
 						throw new Error(res && res.data && res.data.message ? res.data.message : '');
 					}
+					if (typeof res.data.file_access === 'string' && res.data.file_access) {
+						fileAccess[res.data.file] = res.data.file_access;
+					}
 					var img = new Image();
 					img.onload = function () {
 						if (layers.length >= maxLayers) {
@@ -1170,15 +1182,27 @@
 			}
 			var name = ((ui.saveName && ui.saveName.value) || '').trim().slice(0, 60) || t.untitled || 'My design';
 			var json = JSON.stringify({ v: 2, layers: serialize() });
-			api('save', { name: name, design: json })
+			var request = { name: name, design: json, file_access: JSON.stringify(fileAccess) };
+			if (savedSource) {
+				request.source_id = savedSource.id;
+				if (savedSource.secret) {
+					request.source_secret = savedSource.secret;
+				}
+			}
+			api('save', request)
 				.then(function (data) {
 					if (!cfg.loggedIn) {
+						if (!data.id || !data.secret) {
+							throw new Error('');
+						}
 						var list = localList();
-						list.unshift({ id: 'g' + Date.now(), name: name, time: Math.round(Date.now() / 1000), design: json });
+						list.unshift({ id: data.id, secret: data.secret, name: name, time: Math.round(Date.now() / 1000), design: json });
 						if (!localWrite(list)) {
 							throw new Error('');
 						}
 					}
+					savedSource = { id: data.id, secret: data.secret || '' };
+					fileAccess = {};
 					if (ui.saveName) {
 						ui.saveName.value = '';
 					}
@@ -1191,7 +1215,7 @@
 				});
 		}
 
-		function applyDesign(design) {
+		function applyDesign(design, saved) {
 			var list = design && Array.isArray(design.layers) ? design.layers : [];
 			var files = [];
 			list.forEach(function (l) {
@@ -1199,7 +1223,15 @@
 					files.push(l.file);
 				}
 			});
-			var urls = files.length ? api('files', { files: JSON.stringify(files) }) : Promise.resolve({ urls: {} });
+			var request = { files: JSON.stringify(files) };
+			var canRead = saved && saved.id && (cfg.loggedIn || saved.secret);
+			if (canRead) {
+				request.id = saved.id;
+				if (saved.secret) {
+					request.secret = saved.secret;
+				}
+			}
+			var urls = files.length && canRead ? api('files', request) : Promise.resolve({ urls: {} });
 			return urls.then(function (data) {
 				var map = data.urls || {};
 				var missing = false;
@@ -1252,6 +1284,8 @@
 							return l;
 						});
 					active = null;
+					savedSource = canRead ? { id: saved.id, secret: saved.secret || '' } : null;
+					fileAccess = {};
 					syncControls();
 					changed();
 					commit();
@@ -1280,25 +1314,42 @@
 					design = null;
 				}
 			}
-			applyDesign(design).catch(function (err) {
+			applyDesign(design, d).catch(function (err) {
 				say((err && err.message) || t.saveFail || 'Failed.', true);
 			});
 		}
 
 		function removeSaved(id) {
+			var d = savedCache.filter(function (x) {
+				return String(x.id) === String(id);
+			})[0];
+			var removed = function () {
+				if (savedSource && String(savedSource.id) === String(id)) {
+					savedSource = null;
+				}
+				if (!cfg.loggedIn) {
+					localWrite(
+						localList().filter(function (x) {
+							return String(x.id) !== String(id);
+						})
+					);
+				}
+				refreshSaved();
+			};
 			if (cfg.loggedIn) {
 				api('delete', { id: String(id) })
-					.then(refreshSaved)
+					.then(removed)
+					.catch(function (err) {
+						say((err && err.message) || t.saveFail || 'Failed.', true);
+					});
+			} else if (d && d.secret) {
+				api('delete', { id: String(id), secret: d.secret })
+					.then(removed)
 					.catch(function (err) {
 						say((err && err.message) || t.saveFail || 'Failed.', true);
 					});
 			} else {
-				localWrite(
-					localList().filter(function (x) {
-						return String(x.id) !== String(id);
-					})
-				);
-				refreshSaved();
+				removed();
 			}
 		}
 
@@ -1457,8 +1508,33 @@
 		/* ---------- add to cart ---------- */
 
 		var form = root.closest ? root.closest('form') : null;
+		function postedSize() {
+			var n = ui.json ? ui.json.value.length : 0;
+			SIDES.forEach(function (s) {
+				n += fields.preview[s] ? fields.preview[s].value.length : 0;
+				n += fields.print[s] ? fields.print[s].value.length : 0;
+			});
+			return n;
+		}
+		function stop(e) {
+			e.preventDefault();
+			if (e.stopImmediatePropagation) {
+				e.stopImmediatePropagation();
+			}
+		}
 		function beforeSubmit(e) {
 			writeFields(true, true);
+			// A post over the server's post_max_size is thrown away whole and the page just
+			// reloads. Drop the optional print files first, then refuse with a message.
+			var budget = parseInt(cfg.postBudget, 10) || 0;
+			if (budget > 0 && layers.length && postedSize() > budget) {
+				writeFields(true, false);
+				if (postedSize() > budget) {
+					stop(e);
+					say(t.tooLargePost || 'This design is too large for this store to receive. Please use a smaller image.', true);
+					return;
+				}
+			}
 			if (cfg.required && !layers.length) {
 				e.preventDefault();
 				if (e.stopImmediatePropagation) {

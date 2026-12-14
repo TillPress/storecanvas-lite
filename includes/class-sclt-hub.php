@@ -25,6 +25,8 @@ class SCLT_Hub {
 	const FORUM_URL    = 'https://wordpress.org/support/plugin/storecanvas-lite/';
 	const PRO_URL      = 'https://tillpress.com/storecanvas/';
 	const OFFER_CODE   = 'LITE20';
+	/** Checkout with LITE20 already applied (typed codes can fail on the hosted checkout). */
+	const OFFER_URL    = 'https://licenses.tillpress.com/buy/storecanvas-year-once?promo=LITE20';
 	const OFFER_META   = 'sclt_offer_dismissed';
 
 	/**
@@ -315,8 +317,8 @@ class SCLT_Hub {
 		if ( self::should_show_offer( (bool) get_user_meta( get_current_user_id(), self::OFFER_META, true ) ) ) {
 			echo '<section class="sclt-hub-card sclt-hub-offer"><h2>' . esc_html__( 'StoreCanvas: 20% off for StoreCanvas Lite users', 'storecanvas-lite' ) . '</h2>';
 			echo '<p>' . esc_html__( 'Adds priced print spots, print shop pricing, a 3D preview, vector production files, proof approval and a production queue to the designer.', 'storecanvas-lite' ) . '</p>';
-			echo '<p>' . esc_html__( 'Enter this code at checkout on tillpress.com for 20% off a yearly license:', 'storecanvas-lite' ) . ' <code class="sclt-hub-code">' . esc_html( self::OFFER_CODE ) . '</code></p>';
-			echo '<p class="sclt-hub-actions"><a class="button button-primary" href="' . esc_url( self::PRO_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'See StoreCanvas', 'storecanvas-lite' ) . '</a> ';
+			echo '<p>' . esc_html__( '20% off a yearly license with code', 'storecanvas-lite' ) . ' <code class="sclt-hub-code">' . esc_html( self::OFFER_CODE ) . '</code>. ' . esc_html__( 'The button below opens checkout with the code already applied.', 'storecanvas-lite' ) . '</p>';
+			echo '<p class="sclt-hub-actions"><a class="button button-primary" href="' . esc_url( self::OFFER_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Buy a yearly license with 20% off', 'storecanvas-lite' ) . '</a> <a class="button" href="' . esc_url( self::PRO_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'See StoreCanvas', 'storecanvas-lite' ) . '</a> ';
 			$this->action_button( 'sclt_offer_dismiss', __( 'Hide this offer', 'storecanvas-lite' ), 'button-link' );
 			echo '</p>';
 			echo '<p class="description">' . esc_html__( 'StoreCanvas Lite is complete and is never locked. The paid plugin is a separate download; this code is optional.', 'storecanvas-lite' ) . '</p>';

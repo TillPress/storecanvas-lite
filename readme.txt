@@ -4,7 +4,7 @@ Tags: product options, product customizer, product designer, product personaliza
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.3
+Stable tag: 1.5.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 7.0
@@ -243,6 +243,18 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 
 
 
+
+
+
+= 1.5.2 =
+* Fix: a design on both the front and the back could fail to add to the cart on stores with a small upload limit. The page reloaded, the design was cleared and nothing was added. Previews are now sent as JPEG, which makes add to cart much smaller. If a design is still too large for the store's limit, the shopper now sees a clear message instead of a silent reload.
+
+= 1.5.1 =
+* Security: an expired file link can no longer be used to get a fresh one.
+= 1.5.0 =
+* New: moving from Advanced Product Fields? The Option groups screen now offers to copy its field groups into StoreCanvas Lite option groups as drafts, with field types, choices, prices and show/hide rules carried over where they fit. Anything that can't be carried over (for example formula pricing) is listed after the import so you can check it. Advanced Product Fields is not changed.
+* Change: the 20% offer card now has a "Buy a yearly license with 20% off" button that opens checkout with code LITE20 already applied. Typing the code into the checkout's own code box could be refused.
+
 = 1.4.3 =
 * Change: the one-time request for a WordPress.org review now appears sooner: 7 days after install once one real order has used StoreCanvas Lite options or a design, or 14 days after install once a real product has options or the design canvas switched on. Demo products and test orders on them are not counted. It shows the same buttons to everyone (Leave a review, Get help, Maybe later once, Dismiss for good) and sends nothing anywhere.
 * New: a "Leave a review" link under StoreCanvas Lite on the Plugins screen, and one line in the admin footer of StoreCanvas Lite's help page.
@@ -346,6 +358,9 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 * First public release: 15 field types, flat/percent/quantity/per-character/lookup pricing, multi-rule conditional logic, per-choice option stock, reusable option groups, live price preview.
 
 == Upgrade Notice ==
+
+= 1.5.2 =
+Fixes add to cart for designs on both front and back on stores with a small upload limit. No settings change.
 
 = 1.4.3 =
 The optional WordPress.org review request now appears after a week of real use instead of after five orders. No settings change.

@@ -19,6 +19,7 @@ class SCLT_Saved_Designs {
 	const ACTION    = 'sclt_designs';
 	const USER_META = '_sclt_saved_designs';
 	const MAX       = 20;
+	const GUEST_KEY = 'sclt_saved_design_';
 
 	private static $instance = null;
 
@@ -35,7 +36,7 @@ class SCLT_Saved_Designs {
 	}
 
 	/* ------------------------------------------------------------------ */
-	/* Pure helpers (unit tested)                                          */
+	/* Helpers (unit tested)                                               */
 	/* ------------------------------------------------------------------ */
 
 	/**
@@ -137,6 +138,140 @@ class SCLT_Saved_Designs {
 		return $out;
 	}
 
+	/**
+	 * Files in one account design. The record ID and product must both match.
+	 *
+	 * @param array  $list       Saved designs.
+	 * @param string $id         Design ID.
+	 * @param int    $product_id Product ID.
+	 * @return string[]|null Null when the exact record does not exist.
+	 */
+	public static function account_design_files( $list, $id, $product_id ) {
+		foreach ( self::clean_list( $list ) as $row ) {
+			if ( hash_equals( (string) $row['id'], (string) $id ) && (int) ( $row['product_id'] ?? 0 ) === (int) $product_id ) {
+				return self::files_in_use( array( $row ) );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Validate a posted list of file names without truncating or reinterpreting it.
+	 *
+	 * @param mixed $names Candidate list.
+	 * @return string[]|false
+	 */
+	public static function requested_files( $names ) {
+		if ( ! is_array( $names ) || count( $names ) > 30 ) {
+			return false;
+		}
+		$out = array();
+		$i   = 0;
+		foreach ( $names as $key => $name ) {
+			if ( $key !== $i || ! SCLT_Canvas::is_valid_file_name( $name ) ) {
+				return false;
+			}
+			$out[ $name ] = true;
+			$i++;
+		}
+		return array_keys( $out );
+	}
+
+	/**
+	 * Return requested files only when every name belongs to the authorised record.
+	 *
+	 * @param mixed    $names   Candidate request list.
+	 * @param string[] $allowed Files in the owner record.
+	 * @return string[]|false
+	 */
+	public static function authorised_files( $names, $allowed ) {
+		$names = self::requested_files( $names );
+		if ( false === $names ) {
+			return false;
+		}
+		$allowed = array_fill_keys( (array) $allowed, true );
+		foreach ( $names as $name ) {
+			if ( ! isset( $allowed[ $name ] ) ) {
+				return false;
+			}
+		}
+		return $names;
+	}
+
+	/**
+	 * Transient key for a random guest design ID.
+	 *
+	 * @param mixed $id Guest design ID.
+	 * @return string
+	 */
+	private static function guest_key( $id ) {
+		return is_string( $id ) && preg_match( '/^[a-f0-9]{24}$/D', $id ) ? self::GUEST_KEY . $id : '';
+	}
+
+	/**
+	 * Persist a revocable guest owner capability alongside the browser's design.
+	 *
+	 * @param int      $product_id Product ID.
+	 * @param string[] $files      Files in the saved design.
+	 * @return array { id, secret }, or an empty array on failure.
+	 */
+	public static function create_guest_design( $product_id, $files ) {
+		$files = self::requested_files( $files );
+		if ( (int) $product_id <= 0 || false === $files ) {
+			return array();
+		}
+		$id     = bin2hex( random_bytes( 12 ) );
+		$secret = bin2hex( random_bytes( 32 ) );
+		$record = array(
+			'product_id' => (int) $product_id,
+			'files'      => $files,
+			'secret'     => hash( 'sha256', $secret ),
+		);
+		if ( ! set_transient( self::GUEST_KEY . $id, $record, 90 * DAY_IN_SECONDS ) ) {
+			return array();
+		}
+		return array(
+			'id'     => $id,
+			'secret' => $secret,
+		);
+	}
+
+	/**
+	 * Files in an exact guest design after checking its browser-held secret.
+	 *
+	 * @param mixed $id         Guest design ID.
+	 * @param mixed $secret     Guest design secret.
+	 * @param int   $product_id Product ID.
+	 * @return string[]|null Null when the capability is absent, expired, or mismatched.
+	 */
+	public static function guest_design_files( $id, $secret, $product_id ) {
+		$key = self::guest_key( $id );
+		if ( '' === $key || ! is_string( $secret ) || ! preg_match( '/^[a-f0-9]{64}$/D', $secret ) ) {
+			return null;
+		}
+		$record = get_transient( $key );
+		if ( ! is_array( $record ) || (int) ( $record['product_id'] ?? 0 ) !== (int) $product_id || ! isset( $record['secret'] ) || ! is_string( $record['secret'] ) || ! hash_equals( $record['secret'], hash( 'sha256', $secret ) ) ) {
+			return null;
+		}
+		$files = self::requested_files( $record['files'] ?? null );
+		return false === $files ? null : $files;
+	}
+
+	/**
+	 * Revoke a guest design capability after authenticating it.
+	 *
+	 * @param mixed $id         Guest design ID.
+	 * @param mixed $secret     Guest design secret.
+	 * @param int   $product_id Product ID.
+	 * @return bool
+	 */
+	public static function delete_guest_design( $id, $secret, $product_id ) {
+		if ( ! is_array( self::guest_design_files( $id, $secret, $product_id ) ) ) {
+			return false;
+		}
+		return (bool) delete_transient( self::guest_key( $id ) );
+	}
+
 	/* ------------------------------------------------------------------ */
 	/* AJAX                                                                */
 	/* ------------------------------------------------------------------ */
@@ -174,12 +309,29 @@ class SCLT_Saved_Designs {
 				if ( ! $design['layers'] ) {
 					self::fail( __( 'Add something to your design before saving it.', 'storecanvas-lite' ) );
 				}
+				$source_id     = isset( $_POST['source_id'] ) ? sanitize_key( wp_unslash( $_POST['source_id'] ) ) : '';
+				$source_secret = isset( $_POST['source_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['source_secret'] ) ) : '';
+				$file_access   = isset( $_POST['file_access'] ) && is_string( $_POST['file_access'] ) ? json_decode( wp_unslash( $_POST['file_access'] ), true ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each capability is verified below.
+				$file_access   = is_array( $file_access ) ? $file_access : array();
+				$list          = $user_id ? get_user_meta( $user_id, self::USER_META, true ) : array();
+				$owned         = $user_id ? self::account_design_files( $list, $source_id, $product_id ) : self::guest_design_files( $source_id, $source_secret, $product_id );
+				$owned         = is_array( $owned ) ? array_fill_keys( $owned, true ) : array();
+				foreach ( $design['files'] as $name ) {
+					$token = $file_access[ $name ] ?? '';
+					if ( ! isset( $owned[ $name ] ) && ! SCLT_Canvas::verify_file_owner_token( $product_id, $name, $token ) ) {
+						self::fail( __( 'This design contains an image that is no longer available to this browser.', 'storecanvas-lite' ), 403 );
+					}
+				}
 				if ( ! SCLT_Canvas::keep_files( $design['files'], $user_id ? 'saved' : 'kept' ) ) {
 					self::fail( __( 'The design could not be saved. Please try again.', 'storecanvas-lite' ), 500 );
 				}
 				if ( ! $user_id ) {
-					// Guests keep the design in their browser; the images now outlive the cart.
-					wp_send_json_success( array( 'saved' => true ) );
+					// The browser stores this secret beside the design; file URLs never contain it.
+					$guest = self::create_guest_design( $product_id, $design['files'] );
+					if ( ! $guest ) {
+						self::fail( __( 'The design could not be saved. Please try again.', 'storecanvas-lite' ), 500 );
+					}
+					wp_send_json_success( $guest );
 				}
 				$entry = array(
 					'id'         => bin2hex( random_bytes( 6 ) ),
@@ -192,7 +344,7 @@ class SCLT_Saved_Designs {
 						'files'  => $design['files'],
 					),
 				);
-				list( $list, $dropped ) = self::add_entry( get_user_meta( $user_id, self::USER_META, true ), $entry );
+				list( $list, $dropped ) = self::add_entry( $list, $entry );
 				update_user_meta( $user_id, self::USER_META, $list );
 				self::delete_saved_files( self::orphan_files( $dropped, $list ) );
 				wp_send_json_success( array( 'id' => $entry['id'] ) );
@@ -206,10 +358,14 @@ class SCLT_Saved_Designs {
 				break;
 
 			case 'delete':
+				$id = isset( $_POST['id'] ) ? sanitize_key( wp_unslash( $_POST['id'] ) ) : '';
 				if ( ! $user_id ) {
-					self::fail( __( 'Please log in.', 'storecanvas-lite' ), 403 );
+					$secret = isset( $_POST['secret'] ) ? sanitize_text_field( wp_unslash( $_POST['secret'] ) ) : '';
+					if ( ! self::delete_guest_design( $id, $secret, $product_id ) ) {
+						self::fail( __( 'This saved design is no longer available.', 'storecanvas-lite' ), 403 );
+					}
+					wp_send_json_success( array( 'deleted' => 1 ) );
 				}
-				$id      = isset( $_POST['id'] ) ? sanitize_key( wp_unslash( $_POST['id'] ) ) : '';
 				$list    = self::clean_list( get_user_meta( $user_id, self::USER_META, true ) );
 				$keep    = array();
 				$dropped = array();
@@ -227,11 +383,22 @@ class SCLT_Saved_Designs {
 
 			case 'files':
 				$names = isset( $_POST['files'] ) && is_string( $_POST['files'] ) ? json_decode( wp_unslash( $_POST['files'] ), true ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each name is checked by is_valid_file_name().
+				$id    = isset( $_POST['id'] ) ? sanitize_key( wp_unslash( $_POST['id'] ) ) : '';
+				if ( $user_id ) {
+					$allowed = self::account_design_files( get_user_meta( $user_id, self::USER_META, true ), $id, $product_id );
+					$states  = array( 'saved' );
+				} else {
+					$secret  = isset( $_POST['secret'] ) ? sanitize_text_field( wp_unslash( $_POST['secret'] ) ) : '';
+					$allowed = self::guest_design_files( $id, $secret, $product_id );
+					$states  = array( 'kept' );
+				}
+				$names = is_array( $allowed ) ? self::authorised_files( $names, $allowed ) : false;
+				if ( false === $names ) {
+					self::fail( __( 'This saved design is no longer available.', 'storecanvas-lite' ), 403 );
+				}
 				$urls  = array();
-				foreach ( array_slice( is_array( $names ) ? $names : array(), 0, 30 ) as $name ) {
-					// Names are 128-bit random, so knowing one is the permission to see it.
-					// Files that belong to orders are never handed out here.
-					if ( SCLT_Canvas::is_valid_file_name( $name ) && '' !== SCLT_Canvas::locate_in( $name, array( 'saved', 'kept', 'pending' ) ) ) {
+				foreach ( $names as $name ) {
+					if ( '' !== SCLT_Canvas::locate_in( $name, $states ) ) {
 						$urls[ $name ] = SCLT_Canvas::file_url( $name, DAY_IN_SECONDS );
 					}
 				}

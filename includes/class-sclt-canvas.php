@@ -51,6 +51,7 @@ class SCLT_Canvas {
 		add_action( 'admin_post_' . self::FILE_ACTION, array( $this, 'serve_file' ) );
 		add_action( 'admin_post_nopriv_' . self::FILE_ACTION, array( $this, 'serve_file' ) );
 
+		add_action( 'template_redirect', array( $this, 'notice_lost_post' ) );
 		add_filter( 'woocommerce_add_to_cart_validation', array( $this, 'validate_add_to_cart' ), 20, 3 );
 		add_filter( 'woocommerce_add_cart_item_data', array( $this, 'add_cart_item_data' ), 20, 3 );
 		add_action( 'woocommerce_cart_loaded_from_session', array( $this, 'drop_missing_designs' ), 20 );
@@ -413,6 +414,63 @@ class SCLT_Canvas {
 	 */
 	public static function max_print_bytes() {
 		return max( 1024, (int) apply_filters( 'sclt_canvas_max_print_bytes', 8 * 1024 * 1024 ) );
+	}
+
+	/**
+	 * Bytes in a php.ini size such as "8M". Pure.
+	 *
+	 * @param string|int $value Ini value.
+	 * @return int 0 when unset or unlimited.
+	 */
+	public static function ini_bytes( $value ) {
+		$v = trim( (string) $value );
+		$n = (float) $v;
+		$u = strtolower( substr( $v, -1 ) );
+		if ( 'g' === $u ) {
+			$n *= 1024 * 1024 * 1024;
+		} elseif ( 'm' === $u ) {
+			$n *= 1024 * 1024;
+		} elseif ( 'k' === $u ) {
+			$n *= 1024;
+		}
+		return $n > 0 ? (int) $n : 0;
+	}
+
+	/**
+	 * Characters the design fields may use in one add-to-cart post: post_max_size less room
+	 * for the rest of the form. 0 means no limit is known. Pure given the ini value.
+	 *
+	 * @param string|int $post_max post_max_size as PHP reports it.
+	 * @return int
+	 */
+	public static function post_budget( $post_max ) {
+		$bytes = self::ini_bytes( $post_max );
+		if ( $bytes <= 0 ) {
+			return 0;
+		}
+		return max( 1, $bytes - 65536 );
+	}
+
+	/**
+	 * A post larger than post_max_size reaches WordPress with an empty $_POST, so nothing is
+	 * added and WooCommerce says nothing. Say why on the product page instead.
+	 */
+	public function notice_lost_post() {
+		if ( ! function_exists( 'is_product' ) || ! is_product() || ! function_exists( 'wc_add_notice' ) ) {
+			return;
+		}
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : '';
+		$length = isset( $_SERVER['CONTENT_LENGTH'] ) ? absint( $_SERVER['CONTENT_LENGTH'] ) : 0;
+		$max    = self::ini_bytes( function_exists( 'ini_get' ) ? ini_get( 'post_max_size' ) : '' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- only checks that PHP dropped the post.
+		if ( 'POST' !== $method || ! empty( $_POST ) || $max <= 0 || $length <= $max ) {
+			return;
+		}
+		$settings = self::get_settings( (int) get_queried_object_id() );
+		if ( empty( $settings['enabled'] ) ) {
+			return;
+		}
+		wc_add_notice( __( 'Your design was too large for this store to receive, so it was not added to the cart. Please try again with a smaller image or fewer images.', 'storecanvas-lite' ), 'error' );
 	}
 
 	/**
@@ -787,6 +845,49 @@ class SCLT_Canvas {
 	}
 
 	/**
+	 * Owner proof returned only by the upload endpoint. Unlike a download URL, this
+	 * token is bound to the product and can authorise putting that upload in a saved
+	 * design. It is never included in file URLs or cart/order design data.
+	 *
+	 * @param int    $product_id Product ID.
+	 * @param string $name       Uploaded file name.
+	 * @param int    $ttl        Lifetime in seconds.
+	 * @return string
+	 */
+	public static function file_owner_token( $product_id, $name, $ttl = WEEK_IN_SECONDS ) {
+		$product_id = (int) $product_id;
+		if ( $product_id <= 0 || ! self::is_valid_file_name( $name ) ) {
+			return '';
+		}
+		$expires = time() + max( 60, min( WEEK_IN_SECONDS, (int) $ttl ) );
+		$scope   = 'sclt-file-owner|' . $product_id . '|' . $name;
+		return $expires . '.' . self::sign( $scope, $expires );
+	}
+
+	/**
+	 * Verify an upload owner proof without accepting a file download signature.
+	 *
+	 * @param int    $product_id Product ID.
+	 * @param string $name       Uploaded file name.
+	 * @param mixed  $token      Owner proof.
+	 * @param int    $now        Current time (tests).
+	 * @return bool
+	 */
+	public static function verify_file_owner_token( $product_id, $name, $token, $now = 0 ) {
+		$product_id = (int) $product_id;
+		$now        = $now ? (int) $now : time();
+		if ( $product_id <= 0 || ! self::is_valid_file_name( $name ) || ! is_string( $token ) || ! preg_match( '/^([1-9][0-9]{9,11})\.([a-f0-9]{64})$/D', $token, $m ) ) {
+			return false;
+		}
+		$expires = (int) $m[1];
+		if ( $expires < $now ) {
+			return false;
+		}
+		$scope = 'sclt-file-owner|' . $product_id . '|' . $name;
+		return hash_equals( self::sign( $scope, $expires ), $m[2] );
+	}
+
+	/**
 	 * Signed, expiring URL for a stored design file.
 	 *
 	 * @param string $name     File name.
@@ -1157,6 +1258,7 @@ class SCLT_Canvas {
 			'required'        => (bool) $s['required'],
 			'maxBytes'        => self::max_upload_bytes(),
 			'printPx'         => self::print_px(),
+			'postBudget'      => self::post_budget( function_exists( 'ini_get' ) ? ini_get( 'post_max_size' ) : '' ),
 			'ajax'            => admin_url( 'admin-ajax.php' ),
 			'action'          => self::UPLOAD_ACTION,
 			'designsAction'   => class_exists( 'SCLT_Saved_Designs' ) ? SCLT_Saved_Designs::ACTION : '',
@@ -1174,6 +1276,7 @@ class SCLT_Canvas {
 				'maxLayers'   => __( 'This design already has the maximum number of layers.', 'storecanvas-lite' ),
 				'badType'     => __( 'Please choose a PNG or JPEG image.', 'storecanvas-lite' ),
 				'tooBig'      => self::too_big_message(),
+				'tooLargePost' => __( 'This design is too large for this store to receive. Please use a smaller image or fewer images.', 'storecanvas-lite' ),
 				'uploading'   => __( 'Uploading image…', 'storecanvas-lite' ),
 				'uploaded'    => __( 'Image added.', 'storecanvas-lite' ),
 				'uploadFail'  => __( 'The image could not be uploaded. Please try again.', 'storecanvas-lite' ),
@@ -1480,9 +1583,10 @@ class SCLT_Canvas {
 		}
 		wp_send_json_success(
 			array(
-				'file'   => $name,
-				'width'  => $after['width'],
-				'height' => $after['height'],
+				'file'        => $name,
+				'file_access' => self::file_owner_token( $product_id, $name ),
+				'width'       => $after['width'],
+				'height'      => $after['height'],
 			)
 		);
 	}
