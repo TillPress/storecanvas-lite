@@ -269,6 +269,10 @@
 				if (ratio && t.ratio != null) {
 					ratio.value = t.ratio;
 				}
+				var lay = admin.querySelector('.sclt-canvas-layouts');
+				if (lay && lay.querySelector('option[value="' + tplSelect.value + '"]')) {
+					lay.value = tplSelect.value;
+				}
 				syncBack();
 				renderAll();
 			});

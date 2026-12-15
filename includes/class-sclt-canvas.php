@@ -109,6 +109,7 @@ class SCLT_Canvas {
 			'fee'              => 0.0,
 			'safe'             => 4.0,
 			'ratio'            => 1.0,
+			'layouts'          => '',
 			'area'             => $area,
 			'back'             => array(
 				'enabled'  => false,
@@ -166,7 +167,8 @@ class SCLT_Canvas {
 			'ratio'            => isset( $raw['ratio'] ) && is_numeric( $raw['ratio'] ) && (float) $raw['ratio'] > 0 ? round( max( 0.3, min( 2.0, (float) $raw['ratio'] ) ), 4 ) : $d['ratio'],
 		);
 
-		$out['area'] = self::sanitize_area( $raw['area'] ?? null, $d['area'] );
+		$out['layouts'] = isset( $raw['layouts'] ) && is_string( $raw['layouts'] ) && isset( self::layout_sets()[ $raw['layouts'] ] ) ? $raw['layouts'] : '';
+		$out['area']    = self::sanitize_area( $raw['area'] ?? null, $d['area'] );
 		$back        = isset( $raw['back'] ) && is_array( $raw['back'] ) ? $raw['back'] : array();
 		$out['back'] = array(
 			'enabled'  => ! empty( $back['enabled'] ),
@@ -324,6 +326,78 @@ class SCLT_Canvas {
 				'ratio' => 0.5714,
 			),
 		);
+	}
+
+	/**
+	 * Quick layouts (1.6.0): one-click starting points the shopper can pick, per product
+	 * type. Each adds text layers at set places; the shopper then types over them. Positions
+	 * are 0..1 of the side's print area, size is % of the print area height.
+	 *
+	 * @return array key => [ [ label, items => [ [ side, text, x, y, s, bold ] ] ] ]
+	 */
+	public static function layout_sets() {
+		$text = __( 'Your text', 'storecanvas-lite' );
+		$name = __( 'Your name', 'storecanvas-lite' );
+		$row  = static function ( $side, $words, $x, $y, $s, $bold = false ) {
+			return array(
+				'side' => $side,
+				'text' => $words,
+				'x'    => $x,
+				'y'    => $y,
+				's'    => $s,
+				'bold' => $bold,
+			);
+		};
+		return array(
+			'tshirt' => array(
+				array( 'label' => __( 'Left chest', 'storecanvas-lite' ), 'items' => array( $row( 'front', $text, 0.72, 0.13, 6, true ) ) ),
+				array( 'label' => __( 'Centre chest', 'storecanvas-lite' ), 'items' => array( $row( 'front', $text, 0.5, 0.25, 11, true ) ) ),
+				array( 'label' => __( 'Full front', 'storecanvas-lite' ), 'items' => array( $row( 'front', $text, 0.5, 0.45, 20, true ) ) ),
+				array( 'label' => __( 'Back of neck', 'storecanvas-lite' ), 'items' => array( $row( 'back', $text, 0.5, 0.07, 5 ) ) ),
+				array( 'label' => __( 'Full back', 'storecanvas-lite' ), 'items' => array( $row( 'back', $text, 0.5, 0.4, 18, true ) ) ),
+				array( 'label' => __( 'Front + back', 'storecanvas-lite' ), 'items' => array( $row( 'front', $text, 0.72, 0.13, 6, true ), $row( 'back', $text, 0.5, 0.4, 18, true ) ) ),
+			),
+			'mug'    => array(
+				array( 'label' => __( 'Left side', 'storecanvas-lite' ), 'items' => array( $row( 'front', $text, 0.25, 0.5, 14, true ) ) ),
+				array( 'label' => __( 'Centre', 'storecanvas-lite' ), 'items' => array( $row( 'front', $text, 0.5, 0.5, 14, true ) ) ),
+				array( 'label' => __( 'Right side', 'storecanvas-lite' ), 'items' => array( $row( 'front', $text, 0.75, 0.5, 14, true ) ) ),
+				array( 'label' => __( 'Both sides', 'storecanvas-lite' ), 'items' => array( $row( 'front', $text, 0.25, 0.5, 12, true ), $row( 'front', $text, 0.75, 0.5, 12, true ) ) ),
+			),
+			'card'   => array(
+				array( 'label' => __( 'Name', 'storecanvas-lite' ), 'items' => array( $row( 'front', $name, 0.5, 0.5, 16, true ) ) ),
+				array( 'label' => __( 'Name and details', 'storecanvas-lite' ), 'items' => array( $row( 'front', $name, 0.5, 0.36, 15, true ), $row( 'front', __( 'Job title', 'storecanvas-lite' ), 0.5, 0.55, 8 ), $row( 'front', __( 'phone · email', 'storecanvas-lite' ), 0.5, 0.7, 7 ) ) ),
+				array( 'label' => __( 'Website on the back', 'storecanvas-lite' ), 'items' => array( $row( 'back', __( 'yourwebsite.com', 'storecanvas-lite' ), 0.5, 0.5, 10, true ) ) ),
+			),
+		);
+	}
+
+	/**
+	 * The quick layouts a product offers: its set, minus layouts for a side it doesn't have.
+	 * Pure.
+	 *
+	 * @param array $settings Sanitized settings.
+	 * @return array[]
+	 */
+	public static function layouts_for( $settings ) {
+		$sets = self::layout_sets();
+		$key  = (string) ( $settings['layouts'] ?? '' );
+		if ( ! isset( $sets[ $key ] ) ) {
+			return array();
+		}
+		$have = self::sides( $settings );
+		$out  = array();
+		foreach ( $sets[ $key ] as $l ) {
+			$ok = true;
+			foreach ( $l['items'] as $it ) {
+				if ( ! in_array( $it['side'], $have, true ) ) {
+					$ok = false;
+				}
+			}
+			if ( $ok && count( $l['items'] ) <= (int) $settings['max_layers'] ) {
+				$out[] = $l;
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -1252,6 +1326,7 @@ class SCLT_Canvas {
 			'safe'            => (float) $s['safe'],
 			'ratio'           => (float) $s['ratio'],
 			'followVariation' => (bool) $s['follow_variation'],
+			'layouts'         => self::layouts_for( $s ),
 			'allowUpload'     => (bool) $s['allow_upload'],
 			'clipart'         => $clips,
 			'maxLayers'       => (int) $s['max_layers'],
@@ -1267,6 +1342,7 @@ class SCLT_Canvas {
 			'fonts'           => $fonts,
 			'i18n'            => array(
 				'newText'     => __( 'Your text', 'storecanvas-lite' ),
+				'layoutAdded' => __( 'Layout added. Click a text to select it, then type your own words in the Text box.', 'storecanvas-lite' ),
 				'noLayers'    => __( 'No layers yet', 'storecanvas-lite' ),
 				'textLayer'   => __( 'Text', 'storecanvas-lite' ),
 				'imageLayer'  => __( 'Image', 'storecanvas-lite' ),
@@ -1337,6 +1413,14 @@ class SCLT_Canvas {
 			</div>
 			<p class="sclt-canvas__safe-note" aria-live="polite"></p>
 			<div class="sclt-canvas__tools">
+				<?php if ( ! empty( $config['layouts'] ) ) : ?>
+				<div class="sclt-canvas__row sclt-canvas__layouts" role="group" aria-label="<?php esc_attr_e( 'Quick layouts', 'storecanvas-lite' ); ?>">
+					<span><?php esc_html_e( 'Quick layouts', 'storecanvas-lite' ); ?></span>
+					<?php foreach ( $config['layouts'] as $i => $layout ) : ?>
+						<button type="button" class="button sclt-canvas__btn" data-sclt-act="layout" data-sclt-i="<?php echo (int) $i; ?>"><?php echo esc_html( $layout['label'] ); ?></button>
+					<?php endforeach; ?>
+				</div>
+				<?php endif; ?>
 				<div class="sclt-canvas__row">
 					<label class="sclt-canvas__grow"><span><?php esc_html_e( 'Text', 'storecanvas-lite' ); ?></span>
 						<input type="text" class="sclt-canvas__text" maxlength="200" placeholder="<?php esc_attr_e( 'Type your text', 'storecanvas-lite' ); ?>" />
@@ -2180,6 +2264,17 @@ class SCLT_Canvas {
 					</select>
 				</label>
 				<span class="description"><?php esc_html_e( 'Fills in the print areas, back side, safe margin and canvas shape below. Adjust them after.', 'storecanvas-lite' ); ?></span>
+			</p>
+			<p class="form-field" style="padding-left:12px;">
+				<label class="sclt-inline"><?php esc_html_e( 'Quick layouts for shoppers', 'storecanvas-lite' ); ?>
+					<select class="sclt-canvas-layouts" name="sclt_canvas[layouts]">
+						<option value=""><?php esc_html_e( 'None', 'storecanvas-lite' ); ?></option>
+						<?php foreach ( array_keys( self::layout_sets() ) as $key ) : ?>
+							<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $s['layouts'], $key ); ?>><?php echo esc_html( $tpls[ $key ]['label'] ?? $key ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+				<span class="description"><?php esc_html_e( 'One-click starting points on the product page (for example Left chest or Full back), with text the shopper types over.', 'storecanvas-lite' ); ?></span>
 			</p>
 			<p class="form-field sclt-canvas-nums" style="padding-left:12px;">
 				<label class="sclt-inline"><?php esc_html_e( 'Max layers', 'storecanvas-lite' ); ?> <input type="number" name="sclt_canvas[max_layers]" min="1" max="30" step="1" value="<?php echo esc_attr( (string) $s['max_layers'] ); ?>" style="width:70px;" /></label>

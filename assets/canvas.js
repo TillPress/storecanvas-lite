@@ -729,6 +729,57 @@
 			}
 		}
 
+		// Quick layouts (1.6.0): text layers at set places, typed over by the shopper.
+		function applyLayout(i) {
+			var lay = (cfg.layouts || [])[i];
+			if (!lay || !lay.items || !lay.items.length) {
+				return;
+			}
+			if (layers.length + lay.items.length > maxLayers) {
+				say(t.maxLayers || 'Too many layers.', true);
+				return;
+			}
+			var first = null;
+			discrete(function () {
+				lay.items.forEach(function (it) {
+					if (!sides[it.side]) {
+						return;
+					}
+					if (side !== it.side) {
+						switchSide(it.side);
+					}
+					var l = {
+						type: 'text',
+						side: side,
+						text: String(it.text || t.newText || 'Your text').slice(0, 200),
+						font: (ui.font && ui.font.value) || 'sans',
+						color: (ui.color && ui.color.value) || '#000000',
+						bold: !!it.bold,
+						outline: (ui.outline && ui.outline.value) || '#ffffff',
+						ow: 0,
+						x: clamp(parseFloat(it.x) || 0.5, 0, 1),
+						y: clamp(parseFloat(it.y) || 0.5, 0, 1),
+						s: clamp(parseFloat(it.s) || 12, 3, 100),
+						rot: 0
+					};
+					l.id = 'l' + ++seq;
+					layers.push(l);
+					if (!first) {
+						first = l;
+					}
+				});
+			});
+			if (first) {
+				switchSide(first.side);
+				select(first);
+				loadFont(first.font);
+				if (ui.text) {
+					ui.text.value = first.text;
+				}
+			}
+			say(t.layoutAdded || 'Layout added.');
+		}
+
 		function addClip(key) {
 			if (!clips[key] || !canAdd()) {
 				return;
@@ -1378,6 +1429,9 @@
 			switch (btn.getAttribute('data-sclt-act')) {
 				case 'add-text':
 					addText();
+					break;
+				case 'layout':
+					applyLayout(parseInt(btn.getAttribute('data-sclt-i'), 10));
 					break;
 				case 'add-clip':
 					addClip(btn.getAttribute('data-sclt-art'));

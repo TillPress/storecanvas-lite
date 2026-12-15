@@ -4,7 +4,7 @@ Tags: product options, product customizer, product designer, product personaliza
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.5.2
+Stable tag: 1.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 7.0
@@ -246,6 +246,9 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 
 
 
+
+= 1.6.0 =
+* New: quick layouts. Pick "Quick layouts for shoppers" on the product's canvas settings (or apply the T-shirt, Mug or Business card template) and shoppers get one-click starting points: Left chest, Centre chest, Full front, Back of neck, Full back and Front + back on T-shirts; Left side, Centre, Right side and Both sides on mugs; Name, Name and details and Website on the back on business cards. Each adds text the shopper types over. Off until you choose a set.
 = 1.5.2 =
 * Fix: a design on both the front and the back could fail to add to the cart on stores with a small upload limit. The page reloaded, the design was cleared and nothing was added. Previews are now sent as JPEG, which makes add to cart much smaller. If a design is still too large for the store's limit, the shopper now sees a clear message instead of a silent reload.
 
@@ -358,6 +361,9 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 * First public release: 15 field types, flat/percent/quantity/per-character/lookup pricing, multi-rule conditional logic, per-choice option stock, reusable option groups, live price preview.
 
 == Upgrade Notice ==
+
+= 1.6.0 =
+Adds optional one-click quick layouts (left chest, full back, mug sides, business card) for shoppers. Nothing changes until you pick a layout set on a product.
 
 = 1.5.2 =
 Fixes add to cart for designs on both front and back on stores with a small upload limit. No settings change.
