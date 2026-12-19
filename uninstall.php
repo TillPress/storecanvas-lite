@@ -9,12 +9,13 @@
  * and the _sclt_option_stock_applied / _sclt_option_stock_restored flags) is
  * kept — it is part of the order record a store may need to retain.
  *
- * Customer design canvas: removes the per-product canvas settings, the signing
- * secret and folder key options, the daily cleanup event, the guest upload
- * throttle transients and every file in uploads/sclt-designs (customer previews
- * and uploaded images, ordered or not, plus designs customers saved under "My designs"). Download the design files of open orders
- * first, or define SCLT_KEEP_DESIGNS_ON_UNINSTALL as true in wp-config.php to keep
- * the files. The order-item design record (_sclt_design) stays with the order.
+ * Customer design canvas: removes the per-product canvas settings, the daily
+ * cleanup event and the guest upload throttle transients. The design files in
+ * uploads/sclt-designs (past orders' artwork included), the folder key and the
+ * signing secret are KEPT by default, so reinstalling finds and serves them again.
+ * To delete the files too, define SCLT_DELETE_DESIGNS_ON_UNINSTALL as true in
+ * wp-config.php before deleting the plugin. The order-item design record
+ * (_sclt_design) always stays with the order.
  *
  * Does not touch the paid StoreCanvas plugin's data.
  */
@@ -46,6 +47,7 @@ if ( is_array( $sclt_demo ) ) {
 	}
 }
 delete_option( 'sclt_demo_ids' );
+delete_option( 'sclt_setup_blanks' );
 delete_transient( 'sclt_review_nudge_setup' );
 foreach ( array( 'sclt_installed_at', 'sclt_review_nudge_dismissed', 'sclt_review_nudge_snoozed_until', 'sclt_review_nudge_orders' ) as $sclt_nudge_opt ) {
 	delete_option( $sclt_nudge_opt );
@@ -54,11 +56,18 @@ delete_metadata( 'user', 0, 'sclt_offer_dismissed', '', true );
 
 // Customer design canvas.
 delete_post_meta_by_key( '_sclt_canvas' );
+delete_post_meta_by_key( '_sclt_area_set' );
+delete_post_meta_by_key( '_sclt_previewed' );
 delete_metadata( 'user', 0, '_sclt_saved_designs', '', true );
 wp_clear_scheduled_hook( 'sclt_canvas_cleanup' );
-delete_option( 'sclt_canvas_secret' );
 
-if ( ! defined( 'SCLT_KEEP_DESIGNS_ON_UNINSTALL' ) || ! SCLT_KEEP_DESIGNS_ON_UNINSTALL ) {
+// Order artwork is kept unless the store opts in to deleting it. The older
+// SCLT_KEEP_DESIGNS_ON_UNINSTALL constant still wins when set, so it can never delete.
+$sclt_delete_designs = defined( 'SCLT_DELETE_DESIGNS_ON_UNINSTALL' ) && SCLT_DELETE_DESIGNS_ON_UNINSTALL
+	&& ! ( defined( 'SCLT_KEEP_DESIGNS_ON_UNINSTALL' ) && SCLT_KEEP_DESIGNS_ON_UNINSTALL );
+
+if ( $sclt_delete_designs ) {
+	delete_option( 'sclt_canvas_secret' );
 	$sclt_uploads = wp_upload_dir( null, false );
 	$sclt_root    = ! empty( $sclt_uploads['basedir'] ) ? untrailingslashit( $sclt_uploads['basedir'] ) . '/sclt-designs' : '';
 	if ( '' !== $sclt_root && is_dir( $sclt_root ) && 'sclt-designs' === basename( $sclt_root ) ) {

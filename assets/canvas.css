@@ -46,3 +46,19 @@
 .sclt-canvas__saved-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid #f0f0f0; }
 .sclt-canvas__saved-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .sclt-canvas__saved-note { font-size: .85em; color: #555; margin: 4px 0 0; }
+.sclt-canvas__align { align-items: center; gap: 4px 6px; }
+.sclt-canvas__align-label { font-size: .9em; margin-right: 2px; }
+.sclt-canvas__align-btn { padding-left: 8px !important; padding-right: 8px !important; }
+.sclt-canvas__preview-btn { margin-left: auto; }
+.sclt-canvas__preview-btn[aria-pressed="true"] { background: #2271b1; border-color: #2271b1; color: #fff; }
+/* Phones and tablets: bigger tap targets, canvas stays in view while editing. */
+@media (pointer: coarse) {
+	.sclt-canvas__btn, .sclt-canvas__clip, .sclt-canvas__side { min-height: 44px; min-width: 44px; }
+	.sclt-canvas__row select, .sclt-canvas__row input[type="text"] { min-height: 44px; font-size: 16px; }
+}
+@media (max-width: 600px) {
+	.sclt-canvas { padding: 8px; margin-left: 0; margin-right: 0; }
+	.sclt-canvas__stage-wrap { position: sticky; top: 0; z-index: 5; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+	.sclt-canvas__stage { width: auto; max-width: 100%; max-height: 55vh; margin: 0 auto; }
+	.sclt-canvas__preview-btn { margin-left: 0; }
+}

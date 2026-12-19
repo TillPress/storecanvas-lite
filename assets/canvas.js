@@ -91,6 +91,8 @@
 		var commitTimer = 0;
 		var savedSource = null;
 		var fileAccess = {};
+		var guides = []; // snap guide lines shown while dragging: {v: x} or {h: y}.
+		var previewOnly = false; // "Preview" hides the frame, safe line and handles.
 
 		canvas.width = W;
 		canvas.height = H;
@@ -291,6 +293,9 @@
 				}
 				return;
 			}
+			if (previewOnly) {
+				return;
+			}
 			var s = k();
 			c.save();
 			c.setLineDash([8 * s, 6 * s]);
@@ -311,6 +316,23 @@
 				c.lineDashOffset = 4 * s;
 				c.strokeStyle = 'rgba(255,255,255,.9)';
 				c.strokeRect(sr.x, sr.y, sr.w, sr.h);
+			}
+			if (guides.length) {
+				c.setLineDash([]);
+				c.lineDashOffset = 0;
+				c.lineWidth = 1.5 * s;
+				c.strokeStyle = 'rgba(214,51,132,.95)';
+				guides.forEach(function (gl) {
+					c.beginPath();
+					if (typeof gl.v === 'number') {
+						c.moveTo(gl.v, 0);
+						c.lineTo(gl.v, H);
+					} else {
+						c.moveTo(0, gl.h);
+						c.lineTo(W, gl.h);
+					}
+					c.stroke();
+				});
 			}
 			c.restore();
 			if (active && active.side === side) {
@@ -645,7 +667,7 @@
 					ui.text.value = active.text;
 				}
 			}
-			root.querySelectorAll('[data-sclt-act="forward"],[data-sclt-act="backward"],[data-sclt-act="delete"]').forEach(function (b) {
+			root.querySelectorAll('[data-sclt-act="forward"],[data-sclt-act="backward"],[data-sclt-act="delete"],[data-sclt-act="duplicate"],[data-sclt-act="align"]').forEach(function (b) {
 				b.disabled = !active;
 			});
 			[ui.size, ui.rot].forEach(function (inp) {
@@ -661,6 +683,9 @@
 		}
 
 		function select(l, announce) {
+			if (l && previewOnly) {
+				setPreview(false); // picking a layer goes back to editing.
+			}
 			active = l || null;
 			syncControls();
 			draw();
@@ -896,6 +921,119 @@
 			say(t.deleted || 'Layer deleted.');
 		}
 
+		/* ---------- duplicate, align, snap (1.8.0) ---------- */
+
+		// Copy the selected layer (same side), nudged down-right so both show.
+		function duplicateActive() {
+			if (!active) {
+				return;
+			}
+			if (!canAdd()) {
+				return;
+			}
+			var src = active;
+			var copy = {};
+			Object.keys(src).forEach(function (key) {
+				copy[key] = src[key];
+			});
+			copy.x = clamp(src.x + 0.05, 0, 1);
+			copy.y = clamp(src.y + 0.05, 0, 1);
+			discrete(function () {
+				copy.id = 'l' + ++seq;
+				var at = layers.indexOf(src);
+				layers.splice(at + 1, 0, copy);
+				select(copy);
+			});
+			say(t.duplicated || 'Layer copied.');
+		}
+
+		// Line up the selected layer with the print area (inside the safe line when the
+		// store set one): left / center / right, top / middle / bottom.
+		function alignActive(how) {
+			if (!active) {
+				return;
+			}
+			var a = area();
+			var r = safeRect();
+			var b = bbox(active);
+			var g = geom(active);
+			discrete(function () {
+				if (how === 'left') {
+					active.x += (r.x - b.x0) / a.w;
+				} else if (how === 'right') {
+					active.x += (r.x + r.w - b.x1) / a.w;
+				} else if (how === 'center') {
+					active.x += (a.x + a.w / 2 - g.cx) / a.w;
+				} else if (how === 'top') {
+					active.y += (r.y - b.y0) / a.h;
+				} else if (how === 'bottom') {
+					active.y += (r.y + r.h - b.y1) / a.h;
+				} else if (how === 'middle') {
+					active.y += (a.y + a.h / 2 - g.cy) / a.h;
+				}
+				active.x = clamp(active.x, 0, 1);
+				active.y = clamp(active.y, 0, 1);
+				syncControls();
+			});
+			say(t.aligned || 'Lined up.');
+		}
+
+		// While dragging, pull the layer onto the print area's center lines and safe
+		// edges when it comes close, and show a guide line. Hold Alt to move freely.
+		function snapActive(free) {
+			guides = [];
+			if (free || !active) {
+				return;
+			}
+			var a = area();
+			var r = safeRect();
+			var tol = 6 * k();
+			var g = geom(active);
+			var b = bbox(active);
+			var best = function (cands) {
+				var pick = null;
+				cands.forEach(function (cd) {
+					var d = cd.line - cd.at;
+					if (Math.abs(d) <= tol && (!pick || Math.abs(d) < Math.abs(pick.d))) {
+						pick = { d: d, line: cd.line };
+					}
+				});
+				return pick;
+			};
+			var bx = best([
+				{ at: g.cx, line: a.x + a.w / 2 },
+				{ at: b.x0, line: r.x },
+				{ at: b.x1, line: r.x + r.w }
+			]);
+			if (bx) {
+				active.x = clamp(active.x + bx.d / a.w, 0, 1);
+				guides.push({ v: bx.line });
+			}
+			var by = best([
+				{ at: g.cy, line: a.y + a.h / 2 },
+				{ at: b.y0, line: r.y },
+				{ at: b.y1, line: r.y + r.h }
+			]);
+			if (by) {
+				active.y = clamp(active.y + by.d / a.h, 0, 1);
+				guides.push({ h: by.line });
+			}
+		}
+
+		function setPreview(on) {
+			previewOnly = !!on;
+			if (previewOnly) {
+				guides = [];
+			}
+			root.classList.toggle('is-preview', previewOnly);
+			var pb = q('[data-sclt-act="preview"]');
+			if (pb) {
+				pb.setAttribute('aria-pressed', previewOnly ? 'true' : 'false');
+				pb.textContent = previewOnly ? t.previewOff || 'Back to editing' : t.previewOn || 'Preview';
+			}
+			draw();
+		}
+
 		/* ---------- sides and photos ---------- */
 
 		function fitSide(s) {
@@ -1031,6 +1169,7 @@
 			if (drag.mode === 'move') {
 				active.x = clamp(drag.x + (p.x - drag.p.x) / a.w, 0, 1);
 				active.y = clamp(drag.y + (p.y - drag.p.y) / a.h, 0, 1);
+				snapActive(e.altKey);
 			} else if (drag.mode === 'resize') {
 				active.s = clamp((drag.s * dist(p, { x: g.cx, y: g.cy })) / drag.d, 3, 200);
 			} else if (drag.mode === 'rotate') {
@@ -1049,6 +1188,7 @@
 		function endDrag(e) {
 			if (drag && e.pointerId === drag.id) {
 				drag = null;
+				guides = [];
 				changed();
 				commit();
 			}
@@ -1067,6 +1207,11 @@
 				} else {
 					undo();
 				}
+				return;
+			}
+			if ((e.ctrlKey || e.metaKey) && key === 'd') {
+				e.preventDefault();
+				duplicateActive();
 				return;
 			}
 			if (!active) {
@@ -1445,6 +1590,18 @@
 				case 'delete':
 					removeActive();
 					break;
+				case 'duplicate':
+					duplicateActive();
+					break;
+				case 'align':
+					alignActive(btn.getAttribute('data-sclt-align'));
+					break;
+				case 'preview':
+					setPreview(!previewOnly);
+					if (previewOnly) {
+						select(null);
+					}
+					break;
 				case 'undo':
 					undo();
 					break;
@@ -1576,7 +1733,156 @@
 				e.stopImmediatePropagation();
 			}
 		}
+		// Big photos on both sides used to make one add-to-cart post of 10 MB or more, which a
+		// web server or firewall can cut off while the page just waits. So each preview and
+		// print file is first sent on its own as a binary file (like the photo upload), and the
+		// add-to-cart post only carries short signed references to them.
+		var staged = null; // { key, preview: {side: ref}, print: {side: ref} }
+		var staging = false;
+		var stageOff = !(cfg.stageAction && window.fetch && window.FormData && window.Blob && window.atob);
+		function stageKey() {
+			return snapshot() + '|' + SIDES.map(function (s) {
+				return sides[s] ? sides[s].src : '';
+			}).join('|');
+		}
+		function dataUrlBlob(d) {
+			var m = /^data:(image\/(?:png|jpeg));base64,(.*)$/.exec(d || '');
+			if (!m) {
+				return null;
+			}
+			var bin = window.atob(m[2]);
+			var arr = new Uint8Array(bin.length);
+			for (var i = 0; i < bin.length; i++) {
+				arr[i] = bin.charCodeAt(i);
+			}
+			return new Blob([arr], { type: m[1] });
+		}
+		function stageOne(dataUrl, kind) {
+			var blob = dataUrlBlob(dataUrl);
+			if (!blob) {
+				return Promise.reject(new Error(''));
+			}
+			var fd = new FormData();
+			fd.append('action', cfg.stageAction);
+			fd.append('nonce', cfg.nonce);
+			fd.append('product_id', String(cfg.productId));
+			fd.append('kind', kind);
+			fd.append('file', blob, kind + (blob.type === 'image/png' ? '.png' : '.jpg'));
+			var ctl = window.AbortController ? new AbortController() : null;
+			var timer = ctl ? setTimeout(function () {
+				ctl.abort();
+			}, 120000) : 0;
+			return fetch(cfg.ajax, { method: 'POST', body: fd, credentials: 'same-origin', signal: ctl ? ctl.signal : undefined })
+				.then(function (r) {
+					return r.json();
+				})
+				.then(function (res) {
+					clearTimeout(timer);
+					if (!res || !res.success || !res.data || typeof res.data.ref !== 'string') {
+						throw new Error(res && res.data && res.data.message ? res.data.message : '');
+					}
+					return res.data.ref;
+				}, function (err) {
+					clearTimeout(timer);
+					throw err;
+				});
+		}
+		function stageAll() {
+			var key = stageKey();
+			var out = { key: key, preview: {}, print: {} };
+			var jobs = [];
+			SIDES.forEach(function (s) {
+				if (!sides[s] || !sideLayers(s).length) {
+					return;
+				}
+				jobs.push(function () {
+					return stageOne(exportPreview(s), 'preview').then(function (ref) {
+						out.preview[s] = ref;
+					});
+				});
+				if (fields.print[s]) {
+					jobs.push(function () {
+						// The print file is optional: a failure here still lets the design in.
+						return stageOne(exportPrint(s), 'print').then(function (ref) {
+							out.print[s] = ref;
+						}, function () {
+							out.print[s] = '';
+						});
+					});
+				}
+			});
+			// One at a time, so each request stays the size of one image.
+			return jobs.reduce(function (p, job) {
+				return p.then(job);
+			}, Promise.resolve()).then(function () {
+				return out;
+			});
+		}
+		function writeStaged() {
+			if (ui.json) {
+				ui.json.value = layers.length ? JSON.stringify({ v: 2, layers: serialize() }) : '';
+			}
+			SIDES.forEach(function (s) {
+				if (fields.preview[s]) {
+					fields.preview[s].value = staged.preview[s] || '';
+				}
+				if (fields.print[s]) {
+					fields.print[s].value = staged.print[s] || '';
+				}
+			});
+		}
+		function resubmit(viaButton) {
+			var b = form.querySelector('.single_add_to_cart_button');
+			if (viaButton && b) {
+				b.click();
+			} else if (form.requestSubmit) {
+				form.requestSubmit(b || undefined);
+			} else {
+				form.submit();
+			}
+		}
 		function beforeSubmit(e) {
+			if (cfg.required && !layers.length) {
+				stop(e);
+				say(t.required || 'Please add your design.', true);
+				canvas.focus();
+				return;
+			}
+			if (layers.length && !stageOff) {
+				if (staged && staged.key === stageKey()) {
+					writeStaged();
+					// Each cart line gets its own files: the next add stages again. Cleared
+					// after this click's submit event has read the same references.
+					var used = staged;
+					setTimeout(function () {
+						if (staged === used) {
+							staged = null;
+						}
+					}, 0);
+					return;
+				}
+				stop(e);
+				if (staging) {
+					return;
+				}
+				staging = true;
+				var viaButton = e.type === 'click';
+				say(t.preparing || 'Preparing your design…');
+				stageAll().then(function (out) {
+					staging = false;
+					staged = out;
+					say('');
+					resubmit(viaButton);
+				}, function () {
+					// Staging is not available here (old server, blocked request): fall back to
+					// sending the images inside the add-to-cart post as before.
+					staging = false;
+					stageOff = true;
+					say('');
+					resubmit(viaButton);
+				});
+				return;
+			}
 			writeFields(true, true);
 			// A post over the server's post_max_size is thrown away whole and the page just
 			// reloads. Drop the optional print files first, then refuse with a message.
@@ -1588,14 +1894,6 @@
 					say(t.tooLargePost || 'This design is too large for this store to receive. Please use a smaller image.', true);
 					return;
 				}
-			}
-			if (cfg.required && !layers.length) {
-				e.preventDefault();
-				if (e.stopImmediatePropagation) {
-					e.stopImmediatePropagation();
-				}
-				say(t.required || 'Please add your design.', true);
-				canvas.focus();
 			}
 		}
 		if (form) {
@@ -1665,6 +1963,9 @@
 				return H;
 			},
 			switchSide: switchSide,
+			duplicate: duplicateActive,
+			align: alignActive,
+			preview: setPreview,
 			undo: undo,
 			redo: redo,
 			exportPreview: exportPreview,

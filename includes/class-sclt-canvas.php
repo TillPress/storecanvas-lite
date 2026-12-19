@@ -30,6 +30,8 @@ class SCLT_Canvas {
 	const OPT_DIR       = 'sclt_canvas_dir';
 	const FILE_ACTION   = 'sclt_design_file';
 	const UPLOAD_ACTION = 'sclt_canvas_upload';
+	const STAGE_ACTION  = 'sclt_canvas_stage';
+	const STAGED        = 'sclt-staged:';
 	const MAX_JSON      = 65536;
 
 	private static $instance = null;
@@ -48,6 +50,8 @@ class SCLT_Canvas {
 
 		add_action( 'wp_ajax_' . self::UPLOAD_ACTION, array( $this, 'ajax_upload' ) );
 		add_action( 'wp_ajax_nopriv_' . self::UPLOAD_ACTION, array( $this, 'ajax_upload' ) );
+		add_action( 'wp_ajax_' . self::STAGE_ACTION, array( $this, 'ajax_stage' ) );
+		add_action( 'wp_ajax_nopriv_' . self::STAGE_ACTION, array( $this, 'ajax_stage' ) );
 		add_action( 'admin_post_' . self::FILE_ACTION, array( $this, 'serve_file' ) );
 		add_action( 'admin_post_nopriv_' . self::FILE_ACTION, array( $this, 'serve_file' ) );
 
@@ -1336,6 +1340,7 @@ class SCLT_Canvas {
 			'postBudget'      => self::post_budget( function_exists( 'ini_get' ) ? ini_get( 'post_max_size' ) : '' ),
 			'ajax'            => admin_url( 'admin-ajax.php' ),
 			'action'          => self::UPLOAD_ACTION,
+			'stageAction'     => self::STAGE_ACTION,
 			'designsAction'   => class_exists( 'SCLT_Saved_Designs' ) ? SCLT_Saved_Designs::ACTION : '',
 			'loggedIn'        => function_exists( 'is_user_logged_in' ) && is_user_logged_in(),
 			'nonce'           => wp_create_nonce( self::NONCE ),
@@ -1352,6 +1357,7 @@ class SCLT_Canvas {
 				'maxLayers'   => __( 'This design already has the maximum number of layers.', 'storecanvas-lite' ),
 				'badType'     => __( 'Please choose a PNG or JPEG image.', 'storecanvas-lite' ),
 				'tooBig'      => self::too_big_message(),
+				'preparing'   => __( 'Preparing your design…', 'storecanvas-lite' ),
 				'tooLargePost' => __( 'This design is too large for this store to receive. Please use a smaller image or fewer images.', 'storecanvas-lite' ),
 				'uploading'   => __( 'Uploading image…', 'storecanvas-lite' ),
 				'uploaded'    => __( 'Image added.', 'storecanvas-lite' ),
@@ -1361,6 +1367,10 @@ class SCLT_Canvas {
 				'deleted'     => __( 'Layer deleted.', 'storecanvas-lite' ),
 				'undone'      => __( 'Undone.', 'storecanvas-lite' ),
 				'redone'      => __( 'Redone.', 'storecanvas-lite' ),
+				'duplicated'  => __( 'Layer copied.', 'storecanvas-lite' ),
+				'aligned'     => __( 'Lined up.', 'storecanvas-lite' ),
+				'previewOn'   => __( 'Preview', 'storecanvas-lite' ),
+				'previewOff'  => __( 'Back to editing', 'storecanvas-lite' ),
 				'outsideSafe' => __( 'Part of your design is outside the safe area (red dashed line) and may be cut off when printed.', 'storecanvas-lite' ),
 				'saved'       => __( 'Design saved.', 'storecanvas-lite' ),
 				'saveFail'    => __( 'The design could not be saved. Please try again.', 'storecanvas-lite' ),
@@ -1372,8 +1382,24 @@ class SCLT_Canvas {
 				'remove'      => __( 'Delete', 'storecanvas-lite' ),
 				'untitled'    => __( 'My design', 'storecanvas-lite' ),
 				'browserOnly' => __( 'Saved in this browser only. Log in to keep designs in your account.', 'storecanvas-lite' ),
-				'canvasLabel' => __( 'Design preview. Select a layer, then use the arrow keys to move it, + and - to resize, [ and ] to rotate, Delete to remove, Ctrl+Z to undo.', 'storecanvas-lite' ),
+				'canvasLabel' => __( 'Design preview. Select a layer, then use the arrow keys to move it, + and - to resize, [ and ] to rotate, Delete to remove, Ctrl+D to duplicate, Ctrl+Z to undo. Hold Alt while dragging to turn off snapping.', 'storecanvas-lite' ),
 			),
+		);
+	}
+
+	/**
+	 * Line-up buttons under the canvas (1.8.0): key => label.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function align_buttons() {
+		return array(
+			'left'   => __( 'Left', 'storecanvas-lite' ),
+			'center' => __( 'Center', 'storecanvas-lite' ),
+			'right'  => __( 'Right', 'storecanvas-lite' ),
+			'top'    => __( 'Top', 'storecanvas-lite' ),
+			'middle' => __( 'Middle', 'storecanvas-lite' ),
+			'bottom' => __( 'Bottom', 'storecanvas-lite' ),
 		);
 	}
 
@@ -1480,6 +1506,14 @@ class SCLT_Canvas {
 					<button type="button" class="button sclt-canvas__btn" data-sclt-act="forward"><?php esc_html_e( 'Bring forward', 'storecanvas-lite' ); ?></button>
 					<button type="button" class="button sclt-canvas__btn" data-sclt-act="backward"><?php esc_html_e( 'Send backward', 'storecanvas-lite' ); ?></button>
 					<button type="button" class="button sclt-canvas__btn" data-sclt-act="delete"><?php esc_html_e( 'Delete layer', 'storecanvas-lite' ); ?></button>
+					<button type="button" class="button sclt-canvas__btn" data-sclt-act="duplicate"><?php esc_html_e( 'Duplicate', 'storecanvas-lite' ); ?></button>
+				</div>
+				<div class="sclt-canvas__row sclt-canvas__align" role="group" aria-label="<?php esc_attr_e( 'Line up with the print area', 'storecanvas-lite' ); ?>">
+					<span class="sclt-canvas__align-label"><?php esc_html_e( 'Line up', 'storecanvas-lite' ); ?></span>
+					<?php foreach ( self::align_buttons() as $how => $label ) : ?>
+						<button type="button" class="button sclt-canvas__btn sclt-canvas__align-btn" data-sclt-act="align" data-sclt-align="<?php echo esc_attr( $how ); ?>"><?php echo esc_html( $label ); ?></button>
+					<?php endforeach; ?>
+					<button type="button" class="button sclt-canvas__btn sclt-canvas__preview-btn" data-sclt-act="preview" aria-pressed="false"><?php esc_html_e( 'Preview', 'storecanvas-lite' ); ?></button>
 				</div>
 				<p class="sclt-canvas__msg" role="status" aria-live="polite"></p>
 				<?php if ( class_exists( 'SCLT_Saved_Designs' ) ) : ?>
@@ -1549,6 +1583,8 @@ class SCLT_Canvas {
 			$max = (int) apply_filters( 'sclt_canvas_saves_per_hour', 40 );
 		} elseif ( 'up' === $bucket ) {
 			$max = (int) apply_filters( 'sclt_canvas_uploads_per_hour', 30 );
+		} elseif ( 'stage' === $bucket ) {
+			$max = (int) apply_filters( 'sclt_canvas_stages_per_hour', 240 );
 		} else {
 			$max = (int) apply_filters( 'sclt_canvas_designs_per_hour', 60 );
 		}
@@ -1556,8 +1592,9 @@ class SCLT_Canvas {
 			return true;
 		}
 		$codes = array(
-			'save' => 'sv',
-			'up'   => 'up',
+			'save'  => 'sv',
+			'up'    => 'up',
+			'stage' => 'st',
 		);
 		$ip    = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 		$key   = 'sclt_cv_' . ( $codes[ $bucket ] ?? 'dz' ) . '_' . md5( $ip );
@@ -1676,6 +1713,101 @@ class SCLT_Canvas {
 	}
 
 	/**
+	 * Proof that this site stored a staged preview or print file for a product. Pure apart
+	 * from the site secret.
+	 *
+	 * @param string $kind       preview|print.
+	 * @param int    $product_id Product ID.
+	 * @param string $name       Stored file name.
+	 * @param int    $ttl        Lifetime in seconds.
+	 * @return string
+	 */
+	public static function stage_token( $kind, $product_id, $name, $ttl = DAY_IN_SECONDS ) {
+		$product_id = (int) $product_id;
+		if ( ! in_array( $kind, array( 'preview', 'print' ), true ) || $product_id <= 0 || ! self::is_valid_file_name( $name ) ) {
+			return '';
+		}
+		$expires = time() + max( 60, min( DAY_IN_SECONDS, (int) $ttl ) );
+		return $expires . '.' . self::sign( 'sclt-staged|' . $kind . '|' . $product_id . '|' . $name, $expires );
+	}
+
+	/**
+	 * Whether a posted design field holds a staged file reference instead of a data URL.
+	 *
+	 * @param mixed $value Posted value.
+	 * @return bool
+	 */
+	public static function is_staged_value( $value ) {
+		return is_string( $value ) && 0 === strncmp( $value, self::STAGED, strlen( self::STAGED ) );
+	}
+
+	/**
+	 * Check a staged reference ("sclt-staged:<name>:<token>") from the add-to-cart post.
+	 *
+	 * @param string        $value       Posted value.
+	 * @param string        $kind        preview|print.
+	 * @param int           $product_id  Product ID.
+	 * @param callable|null $file_exists File lookup (returns a path or '').
+	 * @param int           $now         Current time (tests).
+	 * @return array|string [ staged => name ] or an error message.
+	 */
+	public static function resolve_staged( $value, $kind, $product_id, $file_exists = null, $now = 0 ) {
+		$bad = 'print' === $kind
+			? __( 'The print file could not be read. Please try again.', 'storecanvas-lite' )
+			: __( 'The design preview could not be read. Please try again.', 'storecanvas-lite' );
+		if ( ! self::is_staged_value( $value ) || ! preg_match( '/^([a-f0-9]{32}\.png):([1-9][0-9]{9,11})\.([a-f0-9]{64})$/D', substr( $value, strlen( self::STAGED ) ), $m ) ) {
+			return $bad;
+		}
+		$product_id = (int) $product_id;
+		$now        = $now ? (int) $now : time();
+		$expires    = (int) $m[2];
+		if ( $product_id <= 0 || $expires < $now || ! hash_equals( self::sign( 'sclt-staged|' . $kind . '|' . $product_id . '|' . $m[1], $expires ), $m[3] ) ) {
+			return $bad;
+		}
+		if ( is_callable( $file_exists ) && '' === (string) call_user_func( $file_exists, $m[1] ) ) {
+			return __( 'Your design expired. Please add it to the cart again.', 'storecanvas-lite' );
+		}
+		return array( 'staged' => $m[1] );
+	}
+
+	/**
+	 * Receive one preview or print file as a binary upload before add to cart, so the
+	 * add-to-cart post itself only carries short references. Big photos on both sides used
+	 * to make that post 10 MB or more, which web servers and firewalls can cut off.
+	 */
+	public function ajax_stage() {
+		if ( ! check_ajax_referer( self::NONCE, 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'This page has expired. Please reload it and try again.', 'storecanvas-lite' ) ), 403 );
+		}
+		$product_id = isset( $_POST['product_id'] ) ? absint( $_POST['product_id'] ) : 0;
+		$kind       = isset( $_POST['kind'] ) && 'print' === $_POST['kind'] ? 'print' : 'preview';
+		$settings   = self::get_settings( $product_id );
+		if ( ! $product_id || empty( $settings['enabled'] ) ) {
+			wp_send_json_error( array( 'message' => __( 'The design canvas is not available for this product.', 'storecanvas-lite' ) ), 400 );
+		}
+		if ( ! self::upload_rate_ok( 'stage' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Too many designs from your connection. Please wait a few minutes and try again.', 'storecanvas-lite' ) ), 429 );
+		}
+		$max = 'print' === $kind ? self::max_print_bytes() : self::max_preview_bytes();
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- file array; validated by check_upload_entry() and re-encoded by store_preview().
+		$file  = isset( $_FILES['file'] ) && is_array( $_FILES['file'] ) ? $_FILES['file'] : null;
+		$check = self::check_upload_entry( $file, $max );
+		if ( true !== $check ) {
+			wp_send_json_error( array( 'message' => $check ), 400 );
+		}
+		$bytes = (string) file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local temp upload.
+		$info  = self::inspect_image_bytes( $bytes, 8000 );
+		if ( ! is_array( $info ) || ( 'print' === $kind && 'png' !== $info['ext'] ) ) {
+			wp_send_json_error( array( 'message' => __( 'The print file could not be read. Please try again.', 'storecanvas-lite' ) ), 400 );
+		}
+		$name = self::store_preview( array_merge( $info, array( 'bytes' => $bytes ) ) );
+		if ( '' === $name ) {
+			wp_send_json_error( array( 'message' => __( 'The design preview could not be read. Please try again.', 'storecanvas-lite' ) ), 400 );
+		}
+		wp_send_json_success( array( 'ref' => self::STAGED . $name . ':' . self::stage_token( $kind, $product_id, $name ) ) );
+	}
+
+	/**
 	 * Stream a stored design file to staff or to the bearer of a valid signed link.
 	 */
 	public function serve_file() {
@@ -1763,9 +1895,10 @@ class SCLT_Canvas {
 	 * @param string        $nonce       Canvas nonce.
 	 * @param array         $settings    Product settings.
 	 * @param callable|null $file_exists File lookup.
+	 * @param int           $product_id  Product the design is for (needed for staged previews).
 	 * @return array|string|null [ design, image ] / error / null when no design was sent.
 	 */
-	public static function validate_request( $json, $preview, $nonce, $settings, $file_exists = null ) {
+	public static function validate_request( $json, $preview, $nonce, $settings, $file_exists = null, $product_id = 0 ) {
 		$settings = self::sanitize_settings( $settings );
 		$json     = is_string( $json ) ? trim( $json ) : '';
 		if ( '' === $json ) {
@@ -1793,7 +1926,10 @@ class SCLT_Canvas {
 			if ( ! in_array( $side, $used, true ) ) {
 				continue;
 			}
-			$img = self::decode_data_url( $posted[ $side ] ?? '', self::max_preview_bytes() );
+			$raw = $posted[ $side ] ?? '';
+			$img = self::is_staged_value( $raw )
+				? self::resolve_staged( $raw, 'preview', $product_id, $file_exists )
+				: self::decode_data_url( $raw, self::max_preview_bytes() );
 			if ( ! is_array( $img ) ) {
 				return $img;
 			}
@@ -1801,7 +1937,13 @@ class SCLT_Canvas {
 			// The print-ready PNG is optional (older pages do not send it), but it must be
 			// a real PNG when it is sent.
 			$print = $posted[ 'print_' . $side ] ?? '';
-			if ( is_string( $print ) && '' !== $print ) {
+			if ( self::is_staged_value( $print ) ) {
+				$pimg = self::resolve_staged( $print, 'print', $product_id, $file_exists );
+				if ( ! is_array( $pimg ) ) {
+					return $pimg;
+				}
+				$prints[ $side ] = $pimg;
+			} elseif ( is_string( $print ) && '' !== $print ) {
 				$pimg = self::decode_data_url( $print, self::max_print_bytes() );
 				if ( ! is_array( $pimg ) ) {
 					return $pimg;
@@ -1829,7 +1971,7 @@ class SCLT_Canvas {
 			return $passed;
 		}
 		list( $json, $preview, $nonce ) = self::posted();
-		$result                         = self::validate_request( $json, $preview, $nonce, $settings, array( __CLASS__, 'locate' ) );
+		$result                         = self::validate_request( $json, $preview, $nonce, $settings, array( __CLASS__, 'locate' ), (int) $product_id );
 		if ( is_string( $result ) ) {
 			wc_add_notice( $result, 'error' );
 			return false;
@@ -1860,7 +2002,7 @@ class SCLT_Canvas {
 		$images   = isset( $result['images'] ) ? $result['images'] : array( 'front' => $result['image'] );
 		$previews = array();
 		foreach ( $images as $side => $img ) {
-			$name = self::store_preview( $img );
+			$name = isset( $img['staged'] ) ? (string) $img['staged'] : self::store_preview( $img );
 			if ( '' === $name ) {
 				return $cart_item_data;
 			}
@@ -1868,7 +2010,7 @@ class SCLT_Canvas {
 		}
 		$prints = array();
 		foreach ( (array) ( $result['prints'] ?? array() ) as $side => $img ) {
-			$name = self::store_preview( $img );
+			$name = isset( $img['staged'] ) ? (string) $img['staged'] : self::store_preview( $img );
 			if ( '' !== $name ) {
 				$prints[ $side ] = $name;
 			}
@@ -2320,6 +2462,10 @@ class SCLT_Canvas {
 				$raw[ $key ] = 0;
 			}
 		}
-		update_post_meta( (int) $product_id, self::META, self::sanitize_settings( $raw ) );
+		$settings = self::sanitize_settings( $raw );
+		update_post_meta( (int) $product_id, self::META, $settings );
+		if ( class_exists( 'SCLT_Checklist' ) ) {
+			SCLT_Checklist::note_area_saved( (int) $product_id, $settings );
+		}
 	}
 }

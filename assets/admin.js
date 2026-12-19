@@ -105,7 +105,86 @@
 	}
 
 	function toggleRowParts($row) {
-		$row.find('.sclt-file-wrap').toggle($row.find('.sclt-field-type').val() === 'file');
+		var type = $row.find('.sclt-field-type').val();
+		$row.find('.sclt-file-wrap').toggle(type === 'file');
+		$row.find('.sclt-choices-wrap').toggle(CHOICE_TYPES.indexOf(type) >= 0);
+		$row.find('.sclt-choice-img-col').toggle(type === 'image_choice');
+	}
+
+	/* ---- Choice grid (1.8.0): one row per choice with its own price and stock ---- */
+	var CHOICE_TYPES = ['select', 'radio', 'checkbox', 'multi_select', 'image_choice'];
+
+	function choiceImage(c) {
+		if (!c || typeof c !== 'object') return '';
+		if (c.image_url) return String(c.image_url);
+		if (c.image_id) return '#' + c.image_id;
+		return '';
+	}
+
+	function choiceRowHtml(c) {
+		var o = c && typeof c === 'object' ? c : { label: c == null ? '' : String(c) };
+		var price = o.price != null && o.price !== '' && Number(o.price) !== 0 ? o.price : '';
+		var stock = o.stock_qty != null && o.stock_qty !== '' ? o.stock_qty : '';
+		var img = choiceImage(o);
+		var thumb = img && img.charAt(0) !== '#' ? '<img src="' + esc(img) + '" alt="" width="28" height="28" style="object-fit:cover;vertical-align:middle;" /> ' : (img ? esc(img) + ' ' : '');
+		return (
+			'<tr class="sclt-choice-row">' +
+			'<td><input type="text" class="sclt-choice-label" aria-label="Choice" value="' + esc(o.label || o.value || '') + '" /></td>' +
+			'<td><input type="number" class="sclt-choice-price" aria-label="Extra price" step="0.01" placeholder="0.00" value="' + esc(price) + '" /></td>' +
+			'<td><input type="number" class="sclt-choice-stock" aria-label="Stock" min="0" step="1" placeholder="No limit" value="' + esc(stock) + '" /></td>' +
+			'<td class="sclt-choice-img-col"><input type="hidden" class="sclt-choice-image" value="' + esc(img) + '" /><span class="sclt-choice-thumb">' + thumb + '</span>' +
+			'<button type="button" class="button button-small sclt-choice-pick">Image</button></td>' +
+			'<td class="sclt-choice-acts"><button type="button" class="button-link sclt-choice-up" aria-label="Move up">&uarr;</button> ' +
+			'<button type="button" class="button-link sclt-choice-remove">Remove</button></td>' +
+			'</tr>'
+		);
+	}
+
+	function choiceGridHtml(choices) {
+		return (
+			'<div class="sclt-choices-wrap">' +
+			'<table class="widefat striped sclt-choice-grid"><thead><tr>' +
+			'<th>Choice</th><th>Extra price</th><th>Stock</th><th class="sclt-choice-img-col">Image</th><th></th>' +
+			'</tr></thead><tbody>' +
+			choices.map(choiceRowHtml).join('') +
+			'</tbody></table>' +
+			'<p class="sclt-choice-foot"><button type="button" class="button button-small sclt-choice-add">Add choice</button> ' +
+			'<input type="text" class="sclt-choice-paste" aria-label="Add several choices" placeholder="Add several: Red, Blue=2, Gold=5@10" /> ' +
+			'<button type="button" class="button button-small sclt-choice-paste-add">Add these</button></p>' +
+			'<p class="description sclt-choice-help">Extra price is added when the shopper picks that choice (the field price switches to per-choice pricing). Stock empty = no limit; 0 = sold out, the shopper cannot pick it.</p>' +
+			'</div>'
+		);
+	}
+
+	// Read the grid back into choice objects. A row whose label did not change keeps
+	// its stored value, id and stock check, so orders, conditions and stock stay linked.
+	function readChoiceGrid($r) {
+		var out = [];
+		$r.find('.sclt-choice-row').each(function () {
+			var $c = $(this);
+			var label = ($c.find('.sclt-choice-label').val() || '').trim();
+			if (!label) return;
+			var c = { value: label, label: label };
+			var price = ($c.find('.sclt-choice-price').val() || '').trim();
+			if (price !== '' && !isNaN(parseFloat(price)) && parseFloat(price) !== 0) c.price = parseFloat(price);
+			var stock = ($c.find('.sclt-choice-stock').val() || '').trim();
+			if (stock !== '' && /^\d+$/.test(stock)) c.stock_qty = parseInt(stock, 10);
+			var img = ($c.find('.sclt-choice-image').val() || '').trim();
+			if (img.charAt(0) === '#') {
+				if (parseInt(img.slice(1), 10)) c.image_id = parseInt(img.slice(1), 10);
+			} else if (img) {
+				c.image_url = img;
+			}
+			var p = $c.data('orig');
+			if (p && typeof p === 'object' && (p.label || p.value) === label && p.value) {
+				c.value = p.value;
+				if (p.id) c.id = p.id;
+				if (p.stock_qty_orig != null && p.stock_qty_orig !== '') c.stock_qty_orig = p.stock_qty_orig;
+				else if (p.stock_qty != null && p.stock_qty !== '') c.stock_qty_orig = p.stock_qty;
+			}
+			out.push(c);
+		});
+		return out;
 	}
 
 	/* ---- Fields ---- */
@@ -147,20 +226,6 @@
 					);
 				})
 				.join('');
-			var choicesStr = '';
-			if (Array.isArray(f.choices)) {
-				choicesStr = f.choices
-					.map(function (c) {
-						if (typeof c !== 'object') return String(c);
-						var s = c.label || c.value || '';
-						if (c.image_url) s += '|' + c.image_url;
-						else if (c.image_id) s += '|#' + c.image_id;
-						if (c.price != null && c.price !== '' && Number(c.price) !== 0) s += '=' + c.price;
-						if (c.stock_qty != null && c.stock_qty !== '') s += '@' + c.stock_qty;
-						return s;
-					})
-					.join(', ');
-			}
 			var rolesStr = Array.isArray(f.roles_allowed) ? f.roles_allowed.join(',') : (f.roles_allowed || '');
 			var varsStr = Array.isArray(f.variation_ids) ? f.variation_ids.join(',') : (f.variation_ids || '');
 			var defVal = Array.isArray(f.default_value) ? f.default_value.join(',') : (f.default_value != null ? f.default_value : '');
@@ -187,9 +252,7 @@
 					'<input type="number" class="sclt-field-price" value="' +
 					(f.price != null ? f.price : 0) +
 					'" step="0.01" style="width:80px" /> ' +
-					'<label class="sclt-choices-wrap">Choices <input type="text" class="sclt-field-choices" placeholder="A, B=5, C|url@stock" title="=n adds a per-choice price (lookup pricing). |url = image. @n = stock." value="' +
-					esc(choicesStr) +
-					'" style="width:220px" title="label or label|image_url@stock" /></label><br/>' +
+					choiceGridHtml(Array.isArray(f.choices) ? f.choices : []) +
 					'<label>Default <input type="text" class="sclt-field-default" value="' +
 					esc(defVal) +
 					'" style="width:100px" /></label> ' +
@@ -220,6 +283,9 @@
 					'</div>'
 			);
 			$row.data('scltChoices', Array.isArray(f.choices) ? f.choices : []);
+			$row.find('.sclt-choice-row').each(function (i) {
+				$(this).data('orig', (f.choices || [])[i]);
+			});
 			$list.append($row);
 			toggleRowParts($row);
 		});
@@ -264,25 +330,7 @@
 		$('#sclt-fields-list .sclt-field-row').each(function () {
 			var $r = $(this);
 			var type = $r.find('.sclt-field-type').val();
-			var choicesRaw = $r.find('.sclt-field-choices').val() || '';
-			var choices = [];
-			var choiceTypes = ['select', 'radio', 'checkbox', 'multi_select', 'image_choice'];
-			if (choicesRaw && choiceTypes.indexOf(type) >= 0) {
-				choices = choicesRaw.split(',').map(parseChoiceToken).filter(Boolean);
-				var prevChoices = $r.data('scltChoices') || [];
-				choices.forEach(function (c) {
-					for (var i = 0; i < prevChoices.length; i++) {
-						var p = prevChoices[i];
-						if (p && typeof p === 'object' && (p.label || p.value) === c.label && p.value) {
-							c.value = p.value;
-							if (p.id) c.id = p.id;
-							if (p.stock_qty_orig != null && p.stock_qty_orig !== '') c.stock_qty_orig = p.stock_qty_orig;
-							else if (p.stock_qty != null && p.stock_qty !== '') c.stock_qty_orig = p.stock_qty;
-							break;
-						}
-					}
-				});
-			}
+			var choices = CHOICE_TYPES.indexOf(type) >= 0 ? readChoiceGrid($r) : [];
 			var row = {
 				id: $r.find('.sclt-field-id').val() || uid(),
 				type: type,
@@ -327,7 +375,7 @@
 	}
 
 	function esc(s) {
-		return String(s)
+		return String(s == null ? '' : s)
 			.replace(/&/g, '&amp;')
 			.replace(/"/g, '&quot;')
 			.replace(/</g, '&lt;')
@@ -381,6 +429,60 @@
 			})
 			.on('change', '.sclt-cond-op', function () {
 				$(this).siblings('.sclt-cond-value').toggle(NO_VALUE_OPS.indexOf($(this).val()) < 0);
+			})
+			.on('click', '.sclt-choice-add', function () {
+				var $rows = $(this).closest('.sclt-choices-wrap').find('.sclt-choice-grid tbody');
+				var $tr = $(choiceRowHtml({ label: '' }));
+				$rows.append($tr);
+				toggleRowParts($(this).closest('.sclt-field-row'));
+				$tr.find('.sclt-choice-label').trigger('focus');
+			})
+			.on('click', '.sclt-choice-paste-add', function () {
+				var $wrap = $(this).closest('.sclt-choices-wrap');
+				var $in = $wrap.find('.sclt-choice-paste');
+				var list = ($in.val() || '').split(/[,\n]/).map(parseChoiceToken).filter(Boolean);
+				list.forEach(function (c) {
+					$wrap.find('.sclt-choice-grid tbody').append(choiceRowHtml(c));
+				});
+				$in.val('');
+				toggleRowParts($(this).closest('.sclt-field-row'));
+				syncFields();
+			})
+			.on('keydown', '.sclt-choice-paste', function (e) {
+				if (e.key === 'Enter') {
+					e.preventDefault(); // never submit the product form from here.
+					$(this).siblings('.sclt-choice-paste-add').trigger('click');
+				}
+			})
+			.on('click', '.sclt-choice-remove', function () {
+				$(this).closest('.sclt-choice-row').remove();
+				syncFields();
+			})
+			.on('click', '.sclt-choice-up', function () {
+				var $tr = $(this).closest('.sclt-choice-row');
+				$tr.prev('.sclt-choice-row').before($tr);
+				syncFields();
+			})
+			.on('change', '.sclt-choice-price', function () {
+				// A per-choice price only counts with per-choice (lookup) pricing.
+				var $row = $(this).closest('.sclt-field-row');
+				var $pt = $row.find('.sclt-field-price-type');
+				if (parseFloat($(this).val()) && $pt.val() !== 'lookup' && $pt.find('option[value="lookup"]').length) {
+					$pt.val('lookup');
+				}
+			})
+			.on('click', '.sclt-choice-pick', function () {
+				var $tr = $(this).closest('.sclt-choice-row');
+				if (!window.wp || !wp.media) return;
+				var frame = wp.media({ title: 'Choice image', multiple: false, library: { type: 'image' } });
+				frame.on('select', function () {
+					var a = frame.state().get('selection').first().toJSON();
+					var url = (a.sizes && a.sizes.thumbnail && a.sizes.thumbnail.url) || a.url;
+					$tr.find('.sclt-choice-image').val('#' + a.id);
+					$tr.find('.sclt-choice-thumb').html('<img src="' + esc(url) + '" alt="" width="28" height="28" style="object-fit:cover;vertical-align:middle;" /> ');
+					syncFields();
+				});
+				frame.open();
 			})
 			.on('change', '.sclt-field-type', function () {
 				toggleRowParts($(this).closest('.sclt-field-row'));

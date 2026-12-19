@@ -4,7 +4,7 @@ Tags: product options, product customizer, product designer, product personaliza
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.6.0
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 WC requires at least: 7.0
@@ -48,8 +48,10 @@ StoreCanvas Lite is a free WooCommerce product options and product personalizati
 * **Compatible** with WooCommerce HPOS (custom order tables), the block cart and block checkout.
 * **Customer design canvas (free):** a front and (optionally) a back, each with its own product photo, print area and safe margin. Customers add text (5 built-in fonts, any colour, bold, outline), upload PNG or JPEG images and add clip-art from a small built-in set, then move, resize, rotate, layer, delete and undo with a mouse, a finger or the keyboard. The front can follow the chosen variation's photo (the shirt color). Optional: require a design, turn photo uploads or clip-art off, limit the number of layers and charge a flat design fee (added through the same server-side pricing as the options). The design preview of each side shows in the cart, checkout, order emails and My Account; the admin order screen has a download link for a print-ready PNG of each side (the print area only, transparent background), the previews and every original photo.
 * **Save design and "My designs":** customers save a design and load it again later. Logged-in customers keep up to 20 designs in their account; guests keep them in their browser.
+* **Quick setup:** tick T-shirts, Mugs and Business cards under Products > StoreCanvas setup and get draft products with the canvas, quick layouts and sample options ready, then type all the prices on one screen and publish.
 * **Templates:** start a product from T-shirt (front and back), Mug or Business card (3.5 x 2 in, two sides); it fills in the print areas, back side, safe margin and canvas shape.
 * **Design proof email:** from the order screen, Order actions > "Send design proof to customer" emails the customer the preview of each designed item so they can reply with changes. An order note records each send.
+* **First-product checklist and artwork list:** a checklist box on the product screen (Use a template, Add photo, Set print area, Preview as shopper) and Products > Customer artwork, a read-only list of every ordered design with previews and download links for each side's transparent print file.
 * **Help & demo page** with a one-click demo product and a support ticket form.
 
 == External services ==
@@ -67,7 +69,7 @@ The customer design canvas uses no outside service: its fonts are bundled with t
 * The folder is protected: file names are long random strings, the folder blocks direct access and listing (`.htaccess` and `index.php`; on nginx add a `deny` rule for `/wp-content/uploads/sclt-designs/`), and files are only shown to shop staff or through signed links that expire (1 day in the cart, 60 days in order emails and order pages).
 * Photos uploaded for a design that was never ordered are deleted automatically after 7 days. Files of placed orders are kept with the order so you can produce it.
 * **Saved designs ("My designs").** A logged-in customer's saved designs are stored in their user account (user meta `_sclt_saved_designs`, up to 20) and the photos in them are kept in the protected folder until the customer deletes the design. A guest's saved designs stay in their own browser (localStorage); the photos in them are kept on your server for 90 days and then deleted.
-* Uninstalling the plugin deletes the whole `sclt-designs` folder, including files of past orders (download what you still need first, or add `define( 'SCLT_KEEP_DESIGNS_ON_UNINSTALL', true );` to wp-config.php to keep them).
+* Uninstalling the plugin keeps the `sclt-designs` folder, so artwork of past orders is never lost. To delete those files as well, add `define( 'SCLT_DELETE_DESIGNS_ON_UNINSTALL', true );` to wp-config.php before deleting the plugin.
 * Suggested privacy-policy text: "If you design a product on our site, the text and images you add are stored on our website so we can produce your order. Images from designs you do not order are deleted after 7 days. If you save a design, it is kept in your account until you delete it (or, without an account, in your browser, with its images kept on our website for 90 days)."
 
 **File upload fields.** Files a customer attaches to a file upload field are stored the same way, in the same protected folder, with the same rules: random names, no direct access, staff download links on the order, and deletion after 7 days when the cart never became an order.
@@ -96,7 +98,7 @@ The **Setup guide** in the Description tab walks through every setting with exam
 * **Type:** for example Dropdown or Radio.
 * **Required:** tick it if the customer must choose before adding to cart.
 * **Price:** the pricing method and amount (see Step 4).
-* **Choices:** for Dropdown, Radio, Multi-select and Image choice, type the choices separated by commas (a Checkbox is a single tick box and needs no choices), for example `Small, Medium, Large`.
+* **Choices:** for Dropdown, Radio, Multi-select and Image choice, add one row per choice in the choice grid, with an optional extra price and stock count (a Checkbox is a single tick box and needs no choices). To add many at once, type them in "Add several" separated by commas, for example `Small, Medium, Large`.
 
 Click **Update** to save the product. View the product: the field is there, under the price.
 
@@ -108,7 +110,7 @@ Click **Update** to save the product. View the product: the field is there, unde
 * **Per character (text):** for text fields; each character typed costs the amount. Example: Engraving text, 0.20 ("For Ada" = 7 characters = $1.40).
 * **Per choice (lookup table):** each choice has its own price. Write the price after the choice with an equals sign: `11 oz, 15 oz=3`, or `Matte, Gloss=2.5, Metallic=4`. A choice with no `=` costs nothing extra. Use a minus sign for a discount: `Student=-5`.
 
-**Step 5 (optional): Stock per choice.** Add `@` and a number after a choice to give it a stock count: `Steel@40, Black=2@12, Rose gold=5@0`. Here Black costs $2 extra with 12 left, and Rose gold shows as sold out. Leave the `@` off and the choice is unlimited. Stock is reduced when the order is placed and returned if the order is cancelled or fails, or if you tick "Restock refunded items" on a refund. If you edit the stock while orders come in, StoreCanvas Lite applies your change to the current count instead of overwriting sales.
+**Step 5 (optional): Stock per choice.** Type a number in a choice's Stock box to give it a stock count, for example Steel 40, Black 12 (extra price 2) and Rose gold 0: Black costs $2 extra with 12 left, and Rose gold shows as sold out. Leave Stock empty and the choice is unlimited. In "Add several" the same list is `Steel@40, Black=2@12, Rose gold=5@0`. Stock is reduced when the order is placed and returned if the order is cancelled or fails, or if you tick "Restock refunded items" on a refund. If you edit the stock while orders come in, StoreCanvas Lite applies your change to the current count instead of overwriting sales.
 
 **Step 6 (optional): Show a field only when needed.** On the field that should appear later, click **Add condition**, pick the other field, a test and a value. Add more rules and choose **all** (every rule must match, AND) or **any** (one rule is enough, OR):
 
@@ -232,7 +234,7 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 
 1. What the customer sees: radio, dropdown, text, checkbox and a gift note that appeared when Gift wrap was ticked, with the live price "Base + options = total". The last two fields come from an option group.
 2. Products → StoreCanvas Lite help: one-click demo data, the support ticket form and an optional offer you can hide.
-3. Setting up a product: Product data → StoreCanvas Lite tab. Each row is one field with its Field ID, label, type, price and choices. "Steel@40, Black=2@12, Rose gold=5@0" sets a price and a stock count per choice; the last field uses Show if field "engrave" equals 1.
+3. Setting up a product: Product data → StoreCanvas Lite tab. Each row is one field with its Field ID, label, type, price and a choice grid with an extra price and stock count per choice; the last field uses Show if field "engrave" equals 1.
 4. The result on the product page: Black adds $2, Rose gold is sold out, and the engraving text box appeared because "Add engraving" was ticked. Engraving is priced per character.
 5. Products → Option groups: reusable sets of fields.
 6. Editing an option group: the fields, the products it applies to and the categories it applies to (here, every product in Mugs).
@@ -247,6 +249,18 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 
 
 
+
+
+= 1.8.0 =
+* Fix: add to cart could hang for minutes on a design with big phone photos on both the front and the back. The page used to send every preview and print file inside one add-to-cart request of 10 MB or more, which some web servers and firewalls cut off without an error. Each preview and print file now goes up on its own first, like the photo upload, and add to cart only sends short signed references. If that is not possible the old way is still used.
+* Change: uninstalling the plugin now keeps the design files in `uploads/sclt-designs` (past orders' artwork), the folder key and the signing secret, so nothing is lost and a reinstall serves them again. To delete them, add `define( 'SCLT_DELETE_DESIGNS_ON_UNINSTALL', true );` to wp-config.php first. The old `SCLT_KEEP_DESIGNS_ON_UNINSTALL` still works.
+* New: choice grid. Dropdown, radio, multi-select and image-choice fields now list their choices in a table, one row each, with its own extra price and stock. Type 0 stock to sell a choice out; leave it empty for no limit. Typing an extra price switches the field to per-choice pricing. The old typed list still works through "Add several" (`Red, Blue=2, Gold=5@10`).
+* New: first-product checklist. A "StoreCanvas checklist" box on the product screen (and a progress line on quick setup) walks through Use a template, Add photo, Set print area and Preview as shopper, each with a link to the place it is done.
+* New: Products > Customer artwork. A read-only list of every ordered design and uploaded file, newest first, with the order, customer, product, a preview of each side and download links for the previews, the transparent print file of each side, customer images and option uploads.
+* New: "Make another product like this" (checklist box and artwork list) copies a product with its photo, options, prices, choice stock and designer setup into a new draft. WooCommerce's own Duplicate no longer copies the demo or quick-setup markers either.
+* New in the designer: Duplicate (or Ctrl+D), Line up buttons (left, center, right, top, middle, bottom of the print area, inside the safe line), snap guides that pull a layer onto the center lines and safe edges while dragging (hold Alt to move freely), and a Preview button that hides the frame and handles. On phones the canvas stays in view while you scroll through the tools, and buttons are bigger to tap.
+= 1.7.0 =
+* New: quick setup (Products > StoreCanvas setup). Tick T-shirts, Mugs and Business cards and StoreCanvas Lite creates a draft product for each with the designer on, the print area and back side set, quick layouts for shoppers and sample options (sizes and colours, mug size, paper and quantity). Then type the product price and any option prices on the same screen and tick Publish.
 = 1.6.0 =
 * New: quick layouts. Pick "Quick layouts for shoppers" on the product's canvas settings (or apply the T-shirt, Mug or Business card template) and shoppers get one-click starting points: Left chest, Centre chest, Full front, Back of neck, Full back and Front + back on T-shirts; Left side, Centre, Right side and Both sides on mugs; Name, Name and details and Website on the back on business cards. Each adds text the shopper types over. Off until you choose a set.
 = 1.5.2 =
@@ -361,6 +375,9 @@ Lite's canvas has a front and a back, each with one print area, a small clip-art
 * First public release: 15 field types, flat/percent/quantity/per-character/lookup pricing, multi-rule conditional logic, per-choice option stock, reusable option groups, live price preview.
 
 == Upgrade Notice ==
+
+= 1.7.0 =
+Adds a quick setup page that creates ready-to-price t-shirt, mug and business card products. Nothing changes until you use it.
 
 = 1.6.0 =
 Adds optional one-click quick layouts (left chest, full back, mug sides, business card) for shoppers. Nothing changes until you pick a layout set on a product.

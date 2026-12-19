@@ -3,7 +3,7 @@
  * Plugin Name:       StoreCanvas Lite – Product Options, Product Designer & Personalization for WooCommerce
  * Plugin URI:        https://tillpress.com/storecanvas/
  * Description:       Free WooCommerce product options and a customer design canvas: 15 field types, conditional logic, per-choice/lookup, percent, quantity and per-character pricing, per-choice option stock, and a product designer with front and back sides, clip-art, saved designs and print-ready PNGs.
- * Version:           1.6.0
+ * Version:           1.8.0
  * Author:            Tillpress
  * Author URI:        https://tillpress.com
  * Requires at least: 6.2
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SCLT_VERSION', '1.6.0' );
+define( 'SCLT_VERSION', '1.8.0' );
 define( 'SCLT_BRAND_NAME', 'StoreCanvas Lite' );
 define( 'SCLT_PLUGIN_FILE', __FILE__ );
 define( 'SCLT_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
@@ -43,7 +43,10 @@ require_once SCLT_PLUGIN_DIR . 'includes/class-sclt-demo.php';
 require_once SCLT_PLUGIN_DIR . 'includes/class-sclt-support.php';
 require_once SCLT_PLUGIN_DIR . 'includes/class-sclt-skin.php';
 require_once SCLT_PLUGIN_DIR . 'includes/class-sclt-hub.php';
+require_once SCLT_PLUGIN_DIR . 'includes/class-sclt-setup.php';
 require_once SCLT_PLUGIN_DIR . 'includes/class-sclt-review-nudge.php';
+require_once SCLT_PLUGIN_DIR . 'includes/class-sclt-checklist.php';
+require_once SCLT_PLUGIN_DIR . 'includes/class-sclt-artwork.php';
 
 /**
  * Whether the paid StoreCanvas plugin is active. Lite steps aside so a store
@@ -82,11 +85,14 @@ function sclt_init() {
 	SCLT_Proof::instance();
 	SCLT_Option_Files::instance();
 	SCLT_Review_Nudge::instance();
+	SCLT_Checklist::instance();
 	if ( is_admin() ) {
+		SCLT_Artwork::instance();
 		SCLT_Admin_Product::instance();
 		SCLT_Support::instance();
 		SCLT_Skin::init();
 		SCLT_Hub::instance();
+		SCLT_Setup::instance();
 	}
 }
 add_action( 'plugins_loaded', 'sclt_init', 20 );

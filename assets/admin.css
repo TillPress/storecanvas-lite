@@ -30,10 +30,17 @@
 	width: auto !important;
 	min-width: 60px;
 }
-.sclt-builder .sclt-field-choices { min-width: 220px; }
-/* Choices hold the whole list ("Steel@40, Black=2@12, Rose gold=5@0"): give them the full row. */
-.sclt-builder .sclt-choices-wrap { flex: 1 1 100%; white-space: normal; }
-.woocommerce_options_panel .sclt-builder .sclt-choices-wrap .sclt-field-choices { flex: 1 1 auto; width: 100% !important; }
+/* Choice grid (1.8.0): one row per choice with its own extra price and stock. */
+.sclt-builder .sclt-choices-wrap { flex: 1 1 100%; white-space: normal; margin: 6px 0; }
+.sclt-builder .sclt-choice-grid { max-width: 720px; margin: 0; }
+.sclt-builder .sclt-choice-grid th, .sclt-builder .sclt-choice-grid td { padding: 4px 6px; vertical-align: middle; }
+.woocommerce_options_panel .sclt-builder .sclt-choice-grid .sclt-choice-label { width: 100% !important; min-width: 140px; }
+.woocommerce_options_panel .sclt-builder .sclt-choice-grid .sclt-choice-price,
+.woocommerce_options_panel .sclt-builder .sclt-choice-grid .sclt-choice-stock { width: 90px !important; }
+.sclt-builder .sclt-choice-acts { white-space: nowrap; }
+.sclt-builder .sclt-choice-foot { margin: 6px 0 2px; padding: 0 !important; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.woocommerce_options_panel .sclt-builder .sclt-choice-foot .sclt-choice-paste { min-width: 260px; flex: 1 1 260px; max-width: 420px; }
+.sclt-builder .sclt-choice-help { margin: 2px 0 0 !important; padding: 0 !important; }
 .sclt-builder .sclt-field-label { min-width: 140px; }
 .sclt-option-field[data-show-if-field] { transition: opacity .15s; }
 
